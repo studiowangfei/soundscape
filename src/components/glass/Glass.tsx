@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffe
 import type { TuneSection } from "../backdrops/Backdrop";
 import type { Params } from "../backdrops/params";
 import { displacementMap, lensProfile, type EdgeShape } from "./map";
-import { fillColor, GLASS_PARAMS, GLASS_STORE, glassDefaults, glassLook, glassToSave, readGlass, shadeCurve, type GlassKind, type GlassLook } from "./settings";
+import { fallbackFilter, fillColor, GLASS_PARAMS, GLASS_STORE, glassDefaults, glassLook, glassToSave, readGlass, shadeCurve, type GlassKind, type GlassLook } from "./settings";
 
 /**
  * Liquid Glass panes. A pane is any element with the `glass` class and the style from useGlass(): its backdrop runs
@@ -13,7 +13,8 @@ import { fillColor, GLASS_PARAMS, GLASS_STORE, glassDefaults, glassLook, glassTo
  * and lifts the colours. Other browsers get frost alone. Panes put the filter inside themselves and a GlassEdge (the light on the rim) last. No blend modes anywhere:
  * in Chrome they pull layers in front of the open card. With Canvas UI's glass on (Tune → Glass, cards only) a pane is
  * plain CSS in every browser instead: its backdrop blurred (and lifted, if set), under a tint, a hairline border for its
- * GlassEdge.
+ * GlassEdge. Clear glass (the default, the app's) runs the same filter, its frost light and its glow left to its rim: a
+ * hairline lit top and bottom with a soft glow inside, and no shadow.
  */
 
 const Settings = createContext<Params>(glassDefaults());
@@ -78,7 +79,12 @@ export type Glass = {
   look: GlassLook;
   /** Sets frost, refraction (px) and fill directly, frame by frame (the open card's morph). */
   live: (v: { frost: number; refraction: number; fill: number }) => void;
+  /** Eases the frost to `px` from wherever it is (a tile's hover); the pane keeps it in data-frost, for the open card. */
+  frostTo: (px: number) => void;
 };
+
+/** How long the frost takes to ease in or out under the pointer (the hover's own transitions: globals.css). */
+const FROST_MS = 320;
 
 /**
  * A pane of the given kind (card, open card or player), sized to its element. `sync`: draw the refraction before the
@@ -160,16 +166,42 @@ export function useGlass(kind: GlassKind, { sync = false }: { sync?: boolean } =
     [bend, canvas, canvasFilter],
   );
 
+  // The frost now, which a tile's hover eases: shown both ways, the SVG filter's blur and the plain CSS one.
+  const frostNow = useRef(look.frost);
+  useEffect(() => {
+    frostNow.current = look.frost; // set in Tune: drawn by the filter and the style below
+  }, [look.frost]);
+  const setFrost = (px: number) => {
+    frostNow.current = px;
+    const node = el.current;
+    if (!node) return;
+    node.dataset.frost = px.toFixed(2);
+    if (canvas) node.style.setProperty("--glass-filter", canvasFilter(px));
+    else frost.current?.setAttribute("stdDeviation", px.toFixed(2));
+    node.style.setProperty("--glass-fallback", canvas ? canvasFilter(px) : fallbackFilter({ ...look, frost: px }));
+  };
+  const tween = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(tween.current), []);
+  const frostTo = (px: number) => {
+    cancelAnimationFrame(tween.current);
+    const from = frostNow.current;
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / FROST_MS);
+      setFrost(from + (px - from) * (1 - (1 - t) ** 3)); // easing out, as the hover's lift does
+      if (t < 1) tween.current = requestAnimationFrame(step);
+    };
+    if (Math.abs(px - from) > 0.01) tween.current = requestAnimationFrame(step);
+  };
+
   const style = {
     borderRadius: look.radius,
     "--glass-fill": fillColor(look.fill),
     "--glass-fill-hover": fillColor(look.fill + 0.035),
-    ...((canvas
-      ? { "--glass-filter": canvasFilter(look.frost), "--glass-fallback": canvasFilter(look.frost), "--glass-shadow": "none", "--glass-shadow-hover": "none" }
-      : {
-          "--glass-filter": `url(#${id})`,
-          "--glass-fallback": `blur(${(8 + look.frost * 2).toFixed(1)}px) saturate(${look.vibrancy}) brightness(${(1 - 0.3 * look.shade).toFixed(2)})`,
-        }) as Record<string, string>),
+    "--glass-fallback": fallbackFilter(look),
+    "--glass-filter": canvas ? canvasFilter(look.frost) : `url(#${id})`,
+    // Canvas UI's glass and Clear glass cast no shadow (the app's tiles and open card have none).
+    ...((canvas || look.clear ? { "--glass-shadow": "none", "--glass-shadow-hover": "none" } : {}) as Record<string, string>),
   } as CSSProperties;
 
   // feDisplacementMap's scale is the full swing of the map's channels (0…255 → −½…+½ of it), so twice the bend.
@@ -179,8 +211,9 @@ export function useGlass(kind: GlassKind, { sync = false }: { sync?: boolean } =
     <feDisplacementMap data-k={k} in="SourceGraphic" in2="map" scale={scale * k} xChannelSelector="R" yChannelSelector="G" result={result} />
   );
   const lift = 1 + look.glow;
+  // The shade's curve, and Clear glass's darkening (lift; 1 for the Liquid Glass).
   const shade = shadeCurve(look.shade, 9)
-    .map((v) => v.toFixed(4))
+    .map((v) => (v * look.lift).toFixed(4))
     .join(" ");
   // Bent first, then frosted all over: one even frost from rim to middle, so nothing marks where the bend begins.
   const filter = canvas ? null : (
@@ -231,14 +264,16 @@ export function useGlass(kind: GlassKind, { sync = false }: { sync?: boolean } =
     </svg>
   );
 
-  return { attach, style, filter, look, live };
+  return { attach, style, filter, look, live, frostTo };
 }
 
 /**
  * The light caught along the rim: brightest top left, a fainter catch bottom right; with Canvas UI's glass, a plain
- * hairline border. Render it last in the pane.
+ * hairline border; with Clear glass, a hairline lit along the top and bottom and round the corners, faint down the
+ * sides, and a soft glow just inside it, top and bottom. Render it last in the pane.
  */
 export function GlassEdge({ look }: { look: GlassLook }) {
   if (look.canvas) return <span aria-hidden className="glass-ring" style={{ "--ring": look.ring } as CSSProperties} />;
+  if (look.clear) return <span aria-hidden className="glass-clear-edge" style={{ "--rim": look.light, "--inner": look.inner } as CSSProperties} />;
   return <span aria-hidden className="glass-edge" style={{ "--edge": look.light } as CSSProperties} />;
 }
