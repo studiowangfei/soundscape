@@ -1,11 +1,16 @@
 /** Tunable settings per backdrop style, shown as sliders in the switcher's Tune panel. */
 /**
  * A slider; a dropdown when `options` is given (the value is then the option's index), radio buttons instead with
- * `radio`; a switch when it runs 0–1 in steps of 1. `when` names another setting: this one is only shown while that one
- * is on (non-zero).
+ * `radio`; a switch when it runs 0–1 in steps of 1. `when` names other settings: this one is only shown while that one
+ * is on (non-zero), or off with a "!" before it; several, comma-separated, all of them (shownIn).
  */
 export type Param = { key: string; label: string; min: number; max: number; step: number; value: number; unit?: string; options?: string[]; radio?: boolean; when?: string; color?: boolean };
 export type Params = Record<string, number>;
+
+/** Whether Tune shows a setting, with these values (its `when`). */
+export function shownIn(spec: Param, values: Params): boolean {
+  return !spec.when || spec.when.split(",").every((w) => (w.startsWith("!") ? !values[w.slice(1)] : !!values[w]));
+}
 
 /** Sizes are for wide screens; narrow screens use 3/4 of them. */
 export const narrow = (px: number, wide: boolean) => (wide ? px : Math.max(2, Math.round(px * 0.75)));

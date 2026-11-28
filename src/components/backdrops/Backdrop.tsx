@@ -3,7 +3,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { lazy, useEffect, useState, type ComponentType } from "react";
 import type { Song } from "./art";
-import { defaults, PARAMS, type Param, type Params } from "./params";
+import { defaults, PARAMS, shownIn, type Param, type Params } from "./params";
 import type { Scene } from "./stage-model";
 import { Fog, type V } from "./variants";
 import { TUNING } from "../tuning";
@@ -205,7 +205,7 @@ export function TunePanel({ sections, onReset, children, className = "top-[18px]
                 </div>
                 <div className="space-y-3">
                   {section.specs
-                    .filter((spec: Param) => !spec.when || section.values[spec.when])
+                    .filter((spec: Param) => shownIn(spec, section.values))
                     .map((spec: Param) => (
                       <Slider key={spec.key} spec={spec} value={section.values[spec.key] ?? spec.value} onChange={(v) => section.onParam(spec.key, v)} />
                     ))}
