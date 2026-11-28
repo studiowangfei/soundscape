@@ -153,3 +153,13 @@ export function keyTurn(e: Key, at: { typing: boolean; dialog: boolean; canScrol
   if (at.typing || at.dialog || (dir === 1 ? at.canScrollDown : at.canScrollUp)) return 0;
   return dir;
 }
+
+/**
+ * Escape leaves a song page for all songs, as its Close does. Not with a modifier, held down, or already handled; nor
+ * while typing in a field (Escape is the field's), with a card open (Escape closes the card first: a second one then
+ * leaves), or with a video full screen (Escape leaves that, the browser's own).
+ */
+export function keyClose(e: Key, at: { typing: boolean; dialog: boolean; fullscreen: boolean }): boolean {
+  if (e.key !== "Escape" || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat || e.defaultPrevented) return false;
+  return !at.typing && !at.dialog && !at.fullscreen;
+}

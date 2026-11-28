@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { onClaim, onGiveBack } from "./gesture";
 import { wheelAction } from "./landing/wheel";
-import { keyTurn, touchTurn, WheelTurn, type PageDir } from "./paging";
+import { keyClose, keyTurn, touchTurn, WheelTurn, type PageDir } from "./paging";
 
 // For the whole visit, not per page: a trackpad swipe's momentum runs on into the next song's page.
 const wheelTurn = new WheelTurn();
@@ -99,5 +99,27 @@ export function useSongTurn(onTurn: (dir: PageDir) => void) {
       window.removeEventListener("touchcancel", onTouchEnd);
       window.removeEventListener("keydown", onKey);
     };
+  }, []);
+}
+
+/** Typing in a text field: the player's slider (a range input) takes the arrows but not Escape. */
+const typingText = (t: EventTarget | null) => typingIn(t) && !(t instanceof HTMLInputElement && t.type === "range");
+
+/** Escape on a song page, back to all songs (paging.ts keyClose has the rules): `onClose` is called. Not from the Tune panel. */
+export function useSongClose(onClose: () => void) {
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  });
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof Element && e.target.closest("[data-backdrop-ui]")) return;
+      if (!keyClose(e, { typing: typingText(e.target), dialog: cardOpen(), fullscreen: !!document.fullscreenElement })) return;
+      e.preventDefault();
+      close.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 }

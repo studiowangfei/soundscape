@@ -23,7 +23,7 @@ import { streamLinks } from "./player/stream-links";
 import { IconVersions } from "./cards/icon-context";
 import type { PageDir } from "./paging";
 import { TUNING } from "./tuning";
-import { useSongTurn } from "./useSongTurn";
+import { useSongClose, useSongTurn } from "./useSongTurn";
 import { useTurnTune } from "./useTurnTune";
 import { useTypeface } from "./useTypeface";
 
@@ -32,7 +32,7 @@ import { useTypeface } from "./useTypeface";
  * a row along the foot of the window, over the cover backdrop; on phones (the Figma's mobile frame) the player joins
  * the cards at the foot, above them (the Figma) or below (Tune → Cards). (Spacing in px: 64 from the left and the header 40 from the top on desktops and tablets, the
  * cards 28 from the bottom, 13 on phones, their own gap. The design's wordmark is hidden for now.) Up and down turn to the next and previous song (useSongTurn: a swipe, the
- * wheel, ↑ / ↓; docs/plans/2026-11-17-song-paging-design.md), as ⏮ / ⏭ do.
+ * wheel, ↑ / ↓; docs/plans/2026-11-17-song-paging-design.md), as ⏮ / ⏭ do; Escape goes back to all songs, as Close does.
  */
 export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { entry: Entry; visitors?: VisitorComment[]; songs: NavSong[]; titles: string[]; icons?: Record<string, string> }) {
   // Previous and next step through the songs as the landing wheel lists them this visit (its shuffle and the sort
@@ -109,6 +109,8 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
     if (to) go(`/songs/${to.slug}/`, "song", to, { dir, replace: true });
   };
   useSongTurn(turnTo);
+  // Escape, as Close (the landing wheel comes up on this song: LANDING_FOCUS_KEY, set above).
+  useSongClose(() => go("/", "landing"));
   // How far the title and cards drift as they fade out to another song (px; the incoming title's own rise: globals.css
   // page-enter).
   const outShift = out === "song" && outDir ? { translate: `0 ${-outDir * 8}px` } : undefined;
