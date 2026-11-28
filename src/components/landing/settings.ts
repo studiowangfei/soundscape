@@ -234,3 +234,13 @@ export function sessionSet(key: string, value: string, storage: Storage = global
 export function wheelOwnsKeys(active: { tagName: string } | null): boolean {
   return !active || active.tagName === "BODY";
 }
+
+/**
+ * Whether a key opens the centred song, and where: Enter (⌘ or Ctrl + Enter, in a new tab) or →, as the search bar's
+ * arrow does. → only bare: with a modifier it's the browser's (⌘→ and Alt+→ go forward), and held down it opens once.
+ */
+export function wheelKeyOpens(e: { key: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; repeat: boolean }): "here" | "tab" | null {
+  if (e.key === "Enter") return e.metaKey || e.ctrlKey ? "tab" : "here";
+  if (e.key === "ArrowRight" && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.repeat) return "here";
+  return null;
+}

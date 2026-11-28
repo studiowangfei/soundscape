@@ -6,7 +6,7 @@ import { haptic, useSwitchTicks } from "../haptics";
 import { SwitchTick } from "../icon";
 import { WheelMotion } from "./motion";
 import { SearchBar } from "./SearchBar";
-import { wheelOwnsKeys, type SearchBarLook } from "./settings";
+import { wheelKeyOpens, wheelOwnsKeys, type SearchBarLook } from "./settings";
 import type { SortKey } from "./sort";
 import type { WheelLayout } from "./useWheelLayout";
 import { focusGap, rowFit, rowLook, travelling, wheelAction, wrap, type WheelSettings } from "./wheel";
@@ -131,7 +131,8 @@ export function SongWheel({ titles, index, settings, onFocus, onAim, onArrive, o
 
   const handleKey = (e: KeyboardEvent | React.KeyboardEvent) => {
     const m = motion.current!;
-    if (e.key === "Enter") callbacks.current.onOpen(m.chosen(), e.metaKey || e.ctrlKey);
+    const opens = wheelKeyOpens(e);
+    if (opens) callbacks.current.onOpen(m.chosen(), opens === "tab");
     else if (m.key(e.key, performance.now())) kick();
     else return;
     byHand();
@@ -139,7 +140,7 @@ export function SongWheel({ titles, index, settings, onFocus, onAim, onArrive, o
   };
 
   // Scrolling anywhere on the page turns the wheel (except over the Tune panel, which scrolls itself); the arrow keys
-  // drive it whenever nothing else has focus.
+  // drive it whenever nothing else has focus (↑ / ↓ turn it, → and Enter open the song in the middle).
   useEffect(() => {
     const onWheel = (e: WheelEvent) => {
       const ui = e.target instanceof Element ? e.target.closest("[data-backdrop-ui]") : null;
