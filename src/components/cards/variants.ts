@@ -38,7 +38,8 @@ export const MOBILE_PLAYER_STORE = "soundscape.mobilePlayer";
 
 /**
  * Where the player sits on phones, picked in Tune → Cards: above the cards (the Figma's mobile frame) or below them, at
- * the foot of the window. Wider screens always have it under the song's name.
+ * the foot of the window (the default, as the user tuned it on 2026-11-28). Wider screens always have it under the
+ * song's name.
  */
 export const MOBILE_PLAYERS = [
   { key: "above", label: "Above the cards" },
@@ -47,7 +48,7 @@ export const MOBILE_PLAYERS = [
 
 export type MobilePlayer = (typeof MOBILE_PLAYERS)[number]["key"];
 
-export const DEFAULT_MOBILE_PLAYER: MobilePlayer = "above";
+export const DEFAULT_MOBILE_PLAYER: MobilePlayer = "below";
 
 export const MOBILE_PLAYER_PARAM: Param = {
   key: "mobilePlayer",
@@ -60,7 +61,7 @@ export const MOBILE_PLAYER_PARAM: Param = {
   radio: true,
 };
 
-/** The saved place if it's one there is, else the default (above the cards). */
+/** The saved place if it's one there is, else the default (below the cards). */
 export const readMobilePlayer = (saved: unknown): MobilePlayer => MOBILE_PLAYERS.find((p) => p.key === saved)?.key ?? DEFAULT_MOBILE_PLAYER;
 
 export const mobilePlayerIndex = (key: MobilePlayer) => MOBILE_PLAYERS.findIndex((p) => p.key === key);

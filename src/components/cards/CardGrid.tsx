@@ -50,9 +50,12 @@ export function CardGrid({ cards, mobile = "standard", className = "", style }: 
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
 
+  // Where the open card's tile is, and its frost if a hover has changed it (data-frost: glass/Glass.tsx frostTo).
   const tileBox = () => {
-    const r = (openId && tiles.current.get(openId)?.getBoundingClientRect()) || new DOMRect(0, 0, 250, 250);
-    return { left: r.left, top: r.top, width: r.width, height: r.height };
+    const el = openId ? tiles.current.get(openId) : undefined;
+    const r = el?.getBoundingClientRect() ?? new DOMRect(0, 0, 250, 250);
+    const frost = el?.dataset.frost ? Number(el.dataset.frost) : undefined;
+    return { left: r.left, top: r.top, width: r.width, height: r.height, frost };
   };
 
   return (

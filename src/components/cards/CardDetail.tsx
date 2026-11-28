@@ -25,8 +25,8 @@ import { CjkMedium } from "../CjkMedium";
 type Props = {
   /** One of the entry's cards, a visitor's comment, or the end card (its form). */
   card: RowCard;
-  /** Where the tile is now (it's measured again for the way back). */
-  tile: () => Box;
+  /** Where the tile is now (it's measured again for the way back), and its frost if a hover has changed it. */
+  tile: () => Box & { frost?: number };
   /** Called once the card has shrunk back into its tile. */
   onClosed: () => void;
   /** The tile is the short variant on phones (Tune → Cards). */
@@ -120,6 +120,8 @@ export function CardDetail({ card, tile, onClosed, short = false, step, enter = 
   const leavingRef = useRef(false);
   const flipRef = useRef<Flip | null>(null);
   const closing = useRef(false);
+  // The tile's frost when last measured (frosted over under the pointer, or as it rests).
+  const tileFrost = useRef<number | undefined>(undefined);
 
   // Draws progress p: the card's transform and corners, the two faces, the page behind, and the glass going from the
   // tile's look to the open card's.
@@ -154,7 +156,7 @@ export function CardDetail({ card, tile, onClosed, short = false, step, enter = 
       const t = Math.min(1, Math.max(0, p));
       const flight = Math.sin(Math.PI * t);
       glass.live({
-        frost: lerp(from.frost, glass.look.frost, t) / Math.sqrt(m.sx * m.sy),
+        frost: lerp(tileFrost.current ?? from.frost, glass.look.frost, t) / Math.sqrt(m.sx * m.sy),
         refraction: glass.look.refraction * (1 - 0.85 * flight),
         fill: lerp(from.fill, glass.look.fill, t),
       });
@@ -164,7 +166,9 @@ export function CardDetail({ card, tile, onClosed, short = false, step, enter = 
 
   const measure = () => {
     const el = pane.current!;
-    return flip(tile(), { left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight });
+    const box = tile();
+    tileFrost.current = box.frost;
+    return flip(box, { left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight });
   };
 
   // Open: measure where the card ends up, draw it over the tile before the first paint, then ease it into place. Or,

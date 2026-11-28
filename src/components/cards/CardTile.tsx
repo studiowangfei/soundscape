@@ -160,11 +160,14 @@ type Props = { card: RowCard; index: number; delay?: number; snap?: Snap; short?
  * `short`: on phones, the short variant (Tune → Cards), 182 tall.
  */
 export function CardTile({ card, index, delay = 0, snap = "first", short = false, hidden, onOpen }: Props) {
-  const { attach, style, filter, look } = useGlass("card");
+  const { attach, style, filter, look, frostTo } = useGlass("card");
   return (
     <button
       ref={attach}
       onClick={(e) => onOpen(e.currentTarget)}
+      // Under a pointer (not a finger) the glass frosts over, and clears again when it leaves (Tune → Glass).
+      onPointerEnter={(e) => e.pointerType !== "touch" && frostTo(look.hoverFrost)}
+      onPointerLeave={(e) => e.pointerType !== "touch" && frostTo(look.frost)}
       style={{ ...style, "--rise-delay": `${Math.round(delay) + index * 60}ms` } as CSSProperties}
       className={`glass glass-hover glass-rise relative block h-[250px] w-[250px] shrink-0 ${short ? "phone:h-[182px]" : ""} ${SNAP[snap]} overflow-hidden text-left select-none [-webkit-touch-callout:none] ${hidden ? "invisible" : ""}`}
       aria-label={rowCardLabel(card)}
