@@ -1,0 +1,275 @@
+{
+  "addedAt": "2026-11-28",
+  "aliases": [],
+  "artist": "U2",
+  "cards": [
+    {
+      "context": "Released only as a US promotional single, the song reached No. 4 on Billboard's Alternative Airplay chart and No. 5 on Album Rock Tracks.",
+      "headline": "Judas sings to Jesus",
+      "id": "u2-until-the-end-of-the-world-g1",
+      "snippet": "The whole song is a conversation between Judas Iscariot and Jesus, sung by Judas: the Last Supper in the opening (\"Last time we met it was a low-lit room\"), the kiss in Gethsemane in the middle (\"I kissed your lips and broke your heart\"), and Judas's suicide, from guilt, at the end. Bono wrote the lyrics in a rush at his father-in-law's house in Wexford, after a brief falling-out with the Edge gave him the idea of two intimates betraying each other; because he couldn't find a key he could sing in, the melody came out conversational — a man talking to the friend he sold.",
+      "source": {
+        "name": "Wikipedia",
+        "platform": "web"
+      },
+      "sourceDate": null,
+      "type": "background",
+      "url": "https://en.wikipedia.org/wiki/Until_the_End_of_the_World_(song)"
+    },
+    {
+      "context": "The film's soundtrack album was released on 10 December 1991; the song appears on it in the alternate mix.",
+      "headline": "The film that gave the song its name",
+      "id": "u2-until-the-end-of-the-world-g2",
+      "snippet": "The song began as a stalled riff demo called \"Fat Boy\" that the band couldn't finish during the Achtung Baby sessions. Wim Wenders — who had directed their \"Night and Day\" video — was finishing a film set in 1999 and asking musicians for the music they'd be making a decade later; the Edge revived the riff after their conversation and built the backing track in Dublin. The band told Wenders \"You can have it but we want it, too,\" and took the title from his film: Until the End of the World. The soundtrack album carries a different, rougher mix (with a count-in) from the album version; Daniel Lanois plays the congas that open the track, and Brian Eno, dropping in on the sessions, argued the song had \"disappeared under layers of overdubs\" and helped strip it back.",
+      "source": {
+        "name": "Wikipedia",
+        "platform": "web"
+      },
+      "sourceDate": null,
+      "supporting": [
+        {
+          "label": "Wikipedia — Until the End of the World (soundtrack)",
+          "url": "https://en.wikipedia.org/wiki/Until_the_End_of_the_World_(soundtrack)"
+        }
+      ],
+      "type": "background",
+      "url": "https://en.wikipedia.org/wiki/Until_the_End_of_the_World_(song)"
+    },
+    {
+      "context": "It is the passage listeners quote back most; six comments across the uploads quote it word for word.",
+      "headline": "The sorrows learned to swim",
+      "id": "u2-until-the-end-of-the-world-g3",
+      "lyric": {
+        "excerptOrTimestamp": "In my dream, I was drowning sorrows / But my sorrows they'd learned to swim",
+        "lyricSource": "Achtung Baby, 1991",
+        "reactionCardIds": [],
+        "reusePermission": "Short quotation (1-2 lines)",
+        "selectionBasis": "observed_frequency",
+        "selectionNote": "6 independent quoting comments across pools A–C for the annotated segment (@crisferrbrasil 613, @jjhkjhgkjh 134, @digvijaysingh6696 45, @linda143ful 39, @AllOfYourBase0791 7, @d1654 2); Genius annotation +3 (genius.com/2424899). 4 full-lyric transcription pastes excluded. Three other annotated segments end in '...the end of the world'; their raw match counts are inflated by title-only uses of the song/film title, which §7.1 excludes — with those removed, the runner-up segments have 2 genuine quoting comments each."
+      },
+      "snippet": "In the song's one dream passage, Judas tries to drown his sorrows and finds they have learned to swim — they surround him, go down on him, spill over the brim. It is the guilt he cannot submerge: the thing he did rises past him and stays.",
+      "source": {
+        "name": "Genius",
+        "platform": "web"
+      },
+      "sourceDate": "1991-11-18",
+      "type": "lyric",
+      "url": "https://genius.com/2424899"
+    },
+    {
+      "comment": {
+        "author": "@joshthetree",
+        "commentId": null,
+        "likesObserved": 912,
+        "observedAt": "2026-11-28",
+        "replies": [
+          {
+            "author": "@jamesdugas2940",
+            "commentId": null,
+            "likesObserved": 19,
+            "text": "I Will Follow U2 With or Without You.  Good to know your onboard though."
+          },
+          {
+            "author": "@isaacb.462",
+            "commentId": null,
+            "likesObserved": 13,
+            "text": "...because sometimes I can’t make it on my own."
+          }
+        ]
+      },
+      "context": "The most-liked comment on the official video.",
+      "headline": "Two titles in one sentence",
+      "id": "u2-until-the-end-of-the-world-g4",
+      "snippet": "I Will Follow U2 Until the End of the World ✌🍀",
+      "source": {
+        "name": "YouTube — U2",
+        "platform": "web"
+      },
+      "sourceDate": null,
+      "type": "comment",
+      "url": "https://www.youtube.com/watch?v=ekEhwwudVRA"
+    },
+    {
+      "comment": {
+        "author": "@michaelmartinez3674",
+        "commentId": null,
+        "likesObserved": 330,
+        "observedAt": "2026-11-28",
+        "replies": [
+          {
+            "author": "@redshift8302",
+            "commentId": null,
+            "likesObserved": 21,
+            "text": "And some haters say Edge is a crap guitarist."
+          },
+          {
+            "author": "@nikolajelincic9944",
+            "commentId": null,
+            "likesObserved": 16,
+            "text": "They'll have to wait until the end of the world..."
+          }
+        ]
+      },
+      "context": "Posted under the official video.",
+      "headline": "Top down, 1992",
+      "id": "u2-until-the-end-of-the-world-g5",
+      "snippet": "First time I heard this song was in 92', I was on the highway with the top down, heading to partytown. When the guitar solo came up, it sent tingling down my spine, still does to this day.",
+      "source": {
+        "name": "YouTube — U2",
+        "platform": "web"
+      },
+      "sourceDate": null,
+      "type": "comment",
+      "url": "https://www.youtube.com/watch?v=ekEhwwudVRA"
+    },
+    {
+      "comment": {
+        "author": "@anjarkusuma8938",
+        "commentId": null,
+        "likesObserved": 272,
+        "observedAt": "2026-11-28",
+        "replies": [
+          {
+            "author": "@mananoint",
+            "commentId": null,
+            "likesObserved": 6,
+            "text": "Yeah, I agree. Everyone hated Pop when it came out. Except for me. But achtung baby is their best album. Although I like some of the earlier stuff on boy and October."
+          },
+          {
+            "author": "@margotblackmoon10",
+            "commentId": null,
+            "likesObserved": 4,
+            "text": "A very really great album, where you can feel and touch their  awareness and maturity❤"
+          }
+        ]
+      },
+      "context": "Posted under the official video.",
+      "headline": "Their finest, most creative period",
+      "id": "u2-until-the-end-of-the-world-g6",
+      "snippet": "i think achtung baby era was U2 at their finest and most creative period",
+      "source": {
+        "name": "YouTube — U2",
+        "platform": "web"
+      },
+      "sourceDate": null,
+      "type": "comment",
+      "url": "https://www.youtube.com/watch?v=ekEhwwudVRA"
+    },
+    {
+      "comment": {
+        "author": "@kengordon7462",
+        "commentId": null,
+        "likesObserved": 252,
+        "observedAt": "2026-11-28",
+        "replies": [
+          {
+            "author": "@Boric78",
+            "commentId": null,
+            "likesObserved": 17,
+            "text": "Never realised that. Amazing."
+          },
+          {
+            "author": "@charlottesmom",
+            "commentId": null,
+            "likesObserved": 9,
+            "text": "I should have paid more attention in church growing up! May dust of my copy of the bible and give that story a re-read...."
+          }
+        ]
+      },
+      "context": "Posted under the official video.",
+      "headline": "Thirty pieces of silver",
+      "id": "u2-until-the-end-of-the-world-g7",
+      "snippet": "U2’s musical performance about Judas’ betrayal of Jesus for 30 pieces of silver. This song is absolutely brilliant.",
+      "source": {
+        "name": "YouTube — U2",
+        "platform": "web"
+      },
+      "sourceDate": null,
+      "type": "comment",
+      "url": "https://www.youtube.com/watch?v=ekEhwwudVRA"
+    },
+    {
+      "context": "Filmed on the US leg of the Zoo TV tour in 1992 for the Outside Broadcast film; uploaded in remastered HD on 4 June 2021.",
+      "headline": "Zoo TV, where it came alive",
+      "id": "u2-until-the-end-of-the-world-g8",
+      "snippet": "The song became a live fixture — U2's 10th most-played song in concert, played on nearly every tour since its Zoo TV debut. This is the remastered Zoo TV performance film from the 1992 US leg; the Edge, in 2018: \"an amazing song live… it really showcases everything the band does best.\" Wenders even directed a clip for the song that was projected on the Zoo TV screens behind them.",
+      "source": {
+        "name": "YouTube — U2",
+        "platform": "web"
+      },
+      "sourceDate": "1992",
+      "type": "version",
+      "url": "https://www.youtube.com/watch?v=rBb7Ss2B8R0",
+      "version": {
+        "observedAt": "2026-11-28",
+        "performer": "U2",
+        "popularityObserved": "1,443,039 views",
+        "versionLabel": "Live from Zoo TV (1992)"
+      }
+    },
+    {
+      "context": "Recorded for AHK-toong BAY-bi Covered, Q magazine's Achtung Baby 20th-anniversary tribute (2011); this upload is from 25 October 2011.",
+      "headline": "Patti Smith, bottom of the bottle",
+      "id": "u2-until-the-end-of-the-world-g9",
+      "snippet": "Smith reworked the song for AHK-toong BAY-bi Covered, Q magazine's 20th-anniversary tribute to Achtung Baby; Q heard \"dark, bottom-of-the-bottle desperation\" in her version — Judas's monologue in another voice entirely.",
+      "source": {
+        "name": "YouTube",
+        "platform": "web"
+      },
+      "sourceDate": "2011",
+      "type": "version",
+      "url": "https://www.youtube.com/watch?v=3LMb2p2888M",
+      "version": {
+        "observedAt": "2026-11-28",
+        "performer": "Patti Smith",
+        "popularityObserved": "223,738 views",
+        "versionLabel": "Until the End of the World (2011 cover)"
+      }
+    },
+    {
+      "context": "The placement uses U2's own recording; the soundtrack album's mix of the song differs from the Achtung Baby version.",
+      "film": {
+        "association": "The song plays over the film's end credits — it closes the movie it is named for. Wenders set the film in 1999 and commissioned its music as a guess at the future; U2's contribution outlived the film, becoming an Achtung Baby cornerstone, while the film itself became a cult object partly on the strength of its soundtrack.",
+        "kind": "film",
+        "poster": {
+          "file": "u2-until-the-end-of-the-world-g10.jpg",
+          "sourceUrl": "https://upload.wikimedia.org/wikipedia/en/4/4f/Until_the_End_of_the_World_poster.jpg"
+        },
+        "title": "Until the End of the World",
+        "year": 1991
+      },
+      "headline": "The film it is named for",
+      "id": "u2-until-the-end-of-the-world-g10",
+      "snippet": "The song plays over the film's end credits — it closes the movie it is named for. Wenders set the film in 1999 and commissioned its music as a guess at the future; U2's contribution outlived the film, becoming an Achtung Baby cornerstone, while the film itself became a cult object partly on the strength of its soundtrack.",
+      "source": {
+        "name": "Wikipedia",
+        "platform": "web"
+      },
+      "sourceDate": null,
+      "type": "film",
+      "url": "https://en.wikipedia.org/wiki/Until_the_End_of_the_World"
+    }
+  ],
+  "cover": {
+    "album": "Achtung Baby",
+    "file": "u2-until-the-end-of-the-world.jpg",
+    "kind": "album",
+    "sourceUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/fe/5e/4f/fe5e4f79-c74f-c39e-39dc-4c8a952b9665/17UMGIM98829.rgb.jpg/3000x3000bb.jpg"
+  },
+  "preview": {
+    "link": "https://music.apple.com/us/album/until-the-end-of-the-world/1443063058?i=1443063506&uo=4",
+    "source": "itunes",
+    "url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/33/b6/63/33b663c0-d5d2-32e4-04ad-5642c2eff032/mzaf_4799316033337436457.plus.aac.p.m4a"
+  },
+  "provenance": {
+    "generator": "chat-draft",
+    "setNote": "Set built 2026-11-28. Identity: U2 / Achtung Baby, track 4/12, 4:39, released 1991-11-18 (iTunes trackId 1443063506 / collectionId 1443063058); releaseYear 1991 per MusicBrainz release-group first release 1991-11-18. Spotify 4iiX7axMHcc76BGM0QJEY5, 44,015,512 streams (kworb). No U2 - Topic upload exists; youtubeUrl/youtubeMusicId = the official music video ekEhwwudVRA (3,582,195 views). Harvest: 521 top-level comments across 4 pools (A official video 150 capped, B official audio 71 exhausted, C lyrics video 150 capped, D Slane Castle live 150 capped — D is a live performance, used for coverage only, no carded comments); settle-and-re-read clean, 0 text/like diffs; no compact like buckets (max 912). 8 regular cards (2 background + 4 comments + 2 versions) + 1 lyric + 1 film on top. Comment swap by the owner at approval (2026-11-28): draft comments 2–3 (@sonicnoir78 473, @danieleragnarson552 356) replaced by the first two next-eligibles (@anjarkusuma8938 272, @kengordon7462 252); the block is ordered likes-first. Disclosed skips: @kristyansedano6758 738 (bare underrated/masterpiece filler), @MarkRaynor-nw7sd 622 (roll-call shape), @crisferrbrasil 613 (the lyric quote itself — its evidence sits in the lyric card), @raleman717 236 (nine-band era list). Lyric card per §7.1: the Genius-annotated 'drowning sorrows' segment has 6 independent quoting comments after excluding 4 full-lyric pastes; three rival segments' counts are title-phrase artifacts (see the lyric card's selectionNote). Wenders' film appears on background 2 and the film card — 2 cards, at the association cap, with different stories (commission vs end-credits placement). Sources disagree on which mix is heard in the film itself (u2songs: an earlier cut in both film and soundtrack; Wikipedia's soundtrack article: the film uses the album version) — the set does not take a side. Two mourning comments (@sergioribeiro7725 41, @Nautical185 28) sit far below the carded range; no bereavement card. Replies follow the usual filter (top 2 by likes, at least 3 words, comment author's own replies skipped, leading @-mentions stripped); two one/two-word replies were passed over under that filter."
+  },
+  "releaseYear": 1991,
+  "slug": "u2-until-the-end-of-the-world",
+  "spotifyId": "4iiX7axMHcc76BGM0QJEY5",
+  "tags": [],
+  "title": "Until the End of the World",
+  "youtubeMusicId": "ekEhwwudVRA",
+  "youtubeUrl": "https://www.youtube.com/watch?v=ekEhwwudVRA"
+}
