@@ -107,8 +107,8 @@ export const EntrySchema = z
         sourceUrl: httpUrl.optional(),
       })
       .strict(),
-    // Up to 8 cards, plus on top up to 2 film cards and one lyric card.
-    cards: z.array(EntryCardSchema).min(1).max(11),
+    // Up to 9 cards, plus on top up to 2 film cards and one lyric card.
+    cards: z.array(EntryCardSchema).min(1).max(12),
     // Free-form generation details; never rendered.
     provenance: z.record(z.string(), z.unknown()).optional(),
   })
@@ -117,7 +117,7 @@ export const EntrySchema = z
     const lyrics = entry.cards.filter((c) => c.type === "lyric");
     const films = entry.cards.filter((c) => c.type === "film").length;
     const others = entry.cards.length - lyrics.length - films;
-    if (others > 8) ctx.addIssue({ code: "custom", path: ["cards"], message: `at most 8 cards besides film and lyric cards (has ${others})` });
+    if (others > 9) ctx.addIssue({ code: "custom", path: ["cards"], message: `at most 9 cards besides film and lyric cards (has ${others})` });
     if (films > 2) ctx.addIssue({ code: "custom", path: ["cards"], message: `at most 2 film cards (has ${films})` });
     if (lyrics.length > 1) ctx.addIssue({ code: "custom", path: ["cards"], message: `only one lyric card per entry (has ${lyrics.length})` });
     // A lyric card names the comment cards that quote its line.
