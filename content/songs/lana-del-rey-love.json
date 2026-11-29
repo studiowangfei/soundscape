@@ -45,21 +45,24 @@
     {
       "id": "lana-del-rey-love-g9",
       "type": "lyric",
-      "headline": "Lana teases the kids streaming old songs on new tech",
-      "snippet": "Per the Genius annotation, Lana points to the irony of young listeners finding old music through satellite radio and streaming, which didn't exist when it was made. It also hints at nostalgia clashing with a hi-tech world.",
-      "context": "One 2,300-like comment spots the joke: \"Lana: Makes vintage and very aesthetic music Also Lana: Look at you kids with your vintage music.\"",
+      "headline": "A line Lana Del Rey had been writing since her folk-song days at 20",
+      "snippet": "Lana said she used the \"All dressed up with nowhere to go\" idea a lot at 20, writing little folk songs. Her point: you don't need hundreds of friends or a party to have fun, and love can be felt alone or with someone.",
+      "context": "",
       "source": {
         "name": "Genius",
         "platform": "web"
       },
-      "url": "https://genius.com/11366287/Lana-del-rey-love/Look-at-you-kids-with-your-vintage-music-comin-through-satellites-while-cruisin-youre-part-of-the-past-but-now-youre-the-future-signals-crossing-can-get-confusin",
+      "url": "https://genius.com/11391851/Lana-del-rey-love/You-get-ready-you-get-all-dressed-up-to-go-nowhere-in-particular",
       "sourceDate": "2017-02-18",
       "lyric": {
-        "excerptOrTimestamp": "Look at you, kids, with your vintage music",
+        "excerptOrTimestamp": "You get ready, you get all dressed up\nTo go nowhere in particular",
         "lyricSource": "Lust for Life, 2017",
         "reusePermission": "Short quotation (1–2 lines)",
         "selectionBasis": "observed_frequency",
-        "selectionNote": "Quoted in 7 of the top 300 YouTube comments on the song's uploads (6.8K likes between them); also the song's most-voted annotation on Genius (245 votes)."
+        "selectionNote": "Quoted in 5 of the top 300 YouTube comments on the song's uploads (15K likes between them); 115 votes on its Genius annotation. Story from Genius.",
+        "reactionCardIds": [
+          "lana-del-rey-love-g7"
+        ]
       }
     },
     {

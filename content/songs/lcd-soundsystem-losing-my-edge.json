@@ -45,9 +45,9 @@
     {
       "id": "lcd-soundsystem-losing-my-edge-g9",
       "type": "lyric",
-      "headline": "A fading hipster concedes to people who are better and kinder",
-      "snippet": "Murphy was thinking of The Neptunes, Pharrell Williams and Chad Hugo. He met them backstage at a Beastie Boys show, complimented them, and expected jerks. They were nice and knew his production work.",
-      "context": "One fan quotes the full run, \"better ideas... more talent... really really nice,\" and calls it \"Absolute Class.\" 1,400 likes.",
+      "headline": "James Murphy met the Neptunes backstage and expected jerks",
+      "snippet": "The \"better-looking people\" are read as the Neptunes, Pharrell Williams and Chad Hugo. Murphy met them backstage at a Beastie Boys show and praised their work, expecting jerks. They turned out to be nice and knew his production.",
+      "context": "Pitchfork notes the song's twist: the newcomers are \"actually really nice,\" which makes them harder to resent.",
       "source": {
         "name": "Genius",
         "platform": "web"
@@ -59,7 +59,7 @@
         "lyricSource": "LCD Soundsystem, 2002",
         "reusePermission": "Short quotation (1–2 lines)",
         "selectionBasis": "observed_frequency",
-        "selectionNote": "Quoted in 4 of the top 300 YouTube comments on the song's uploads (1.6K likes between them); 15 votes on its Genius annotation.",
+        "selectionNote": "Quoted in 4 of the top 300 YouTube comments on the song's uploads (1.6K likes between them); 15 votes on its Genius annotation. Story from Genius.",
         "reactionCardIds": [
           "lcd-soundsystem-losing-my-edge-g6"
         ]
