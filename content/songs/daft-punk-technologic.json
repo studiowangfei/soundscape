@@ -45,9 +45,9 @@
     {
       "id": "daft-punk-technologic-g9",
       "type": "lyric",
-      "headline": "A whole product life cycle in eight words, then the list keeps going",
-      "snippet": "Genius reads it as a jab at taking technology for granted: we buy the latest device, use it hard, break it, pay to fix it, then discard it for next year's model. The second line also nods to computer functions: trash icon, customizing, mail, upgrades.",
-      "context": "One commenter heard \"consumerism in one sentence\", noting it all flies by in under 5 seconds. Others recite the whole verb list from memory.",
+      "headline": "A chant of the whole life cycle of a gadget",
+      "snippet": "Read as a comment on throwaway tech culture: we buy a device, use it hard, break it, pay to fix it, then toss it for the next model. \"Trash it\" and \"mail\" also echo everyday computer functions.",
+      "context": "",
       "source": {
         "name": "Genius",
         "platform": "web"
@@ -59,7 +59,7 @@
         "lyricSource": "Human After All, 2005",
         "reusePermission": "Short quotation (1–2 lines)",
         "selectionBasis": "observed_frequency",
-        "selectionNote": "Quoted in 7 of the top 300 YouTube comments on the song's uploads (3.1K likes between them); 16 votes on its Genius annotation."
+        "selectionNote": "Quoted in 7 of the top 300 YouTube comments on the song's uploads (3.1K likes between them); 16 votes on its Genius annotation. No story found among the 5 quoted lines: meaning only."
       }
     },
     {

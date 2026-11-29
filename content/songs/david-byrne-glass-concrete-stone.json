@@ -45,9 +45,9 @@
     {
       "id": "david-byrne-glass-concrete-stone-g9",
       "type": "lyric",
-      "headline": "A chorus that says the building is not the point",
-      "snippet": "The line sets hard, lifeless materials against the warmth of a home. A Genius annotator hears it as an echo of Bob Dylan's \"The Ballad of Frankie Lee and Judas Priest,\" where Judas Priest says \"It's not a house, it's a home.\"",
-      "context": "",
+      "headline": "A house, not a home: the same turn as in a Bob Dylan ballad",
+      "snippet": "The line recalls Bob Dylan's \"The Ballad of Frankie Lee and Judas Priest\". Frankie Lee panics and asks \"What kind of house is this,\" and Judas Priest answers, \"It's not a house, it's a home.\"",
+      "context": "Byrne's version turns it around: glass, concrete and stone make \"just a house, not a home.\"",
       "source": {
         "name": "Genius",
         "platform": "web"
@@ -59,7 +59,7 @@
         "lyricSource": "Grown Backwards, 2004",
         "reusePermission": "Short quotation (1–2 lines)",
         "selectionBasis": "observed_frequency",
-        "selectionNote": "Quoted in 3 of the top 156 YouTube comments on the song's uploads (100 likes between them)."
+        "selectionNote": "Quoted in 3 of the top 156 YouTube comments on the song's uploads (100 likes between them). Story from Genius."
       }
     },
     {
