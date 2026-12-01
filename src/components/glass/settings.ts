@@ -3,7 +3,7 @@
  * browser. By default it's Clear glass, the iPhone app's: Apple's Clear Liquid Glass under black 25% (ios/Soundscape/Glass/
  * CardGlass.swift), matched by eye and by measure to the app's screenshots on 2026-11-27 (snapshots/iOS 27 glass build):
  * nearly as clear as no glass, a hairline rim catching the light top and bottom; then tuned by the user (2026-11-28) to
- * more blur and colour, nothing darkened, a lighter haze and a fainter rim. Switched off, it's our Liquid Glass, a
+ * more blur and colour, nothing darkened, a lighter haze and a fainter rim (fainter still, 2026-12-01). Switched off, it's our Liquid Glass, a
  * frosted lens; and then the cards can instead take Canvas UI's glass (canvasui.dev's hero cards): plain CSS, a backdrop blur under a
  * black tint with a hairline white border; no lens, no rim light, no shadow. Theirs sits over a bright photo, ours over
  * a dimmed cover, so it can also lift (brighten) and saturate what it blurs, and its tint can go light. Pure, so it's
@@ -30,7 +30,7 @@ export const GLASS_PARAMS: Param[] = [
   // 25% takes the brights back down): darkened, then a faint white haze. The open card, a far bigger pane, blurs more
   // (as Apple's glass does). Its light is a hairline rim, bright along the top and bottom and round the corners, faint
   // down the sides, with a soft glow just inside (GlassEdge). On desktop Chromium the lens (Refraction, Edge width,
-  // Edge shape) still bends the rim. The values are the user's (2026-11-28); those matched to the app were blur 2,
+  // Edge shape) still bends the rim. The values are the user's (2026-11-28; rim 0.1 on 2026-12-01); those matched to the app were blur 2,
   // hover 10, saturation 1, darken 0.86, haze 0.03, rim 0.65 and glow 0.14, with Edge width 30.
   { key: "clear", label: "Clear glass (iOS 27)", min: 0, max: 1, step: 1, value: 1 },
   { key: "clearBlur", label: "Blur", min: 0, max: 16, step: 0.25, value: 6, unit: "px", when: "clear" },
@@ -41,7 +41,7 @@ export const GLASS_PARAMS: Param[] = [
   { key: "clearDim", label: "Darken behind", min: 0.5, max: 1.2, step: 0.01, value: 1, unit: "×", when: "clear" },
   // Black below zero, white above (as Fill below): over the darkened backdrop.
   { key: "clearTint", label: "Haze (dark – light)", min: -0.5, max: 0.3, step: 0.005, value: 0.1, when: "clear" },
-  { key: "clearRim", label: "Rim light", min: 0, max: 1, step: 0.05, value: 0.2, when: "clear" },
+  { key: "clearRim", label: "Rim light", min: 0, max: 1, step: 0.05, value: 0.1, when: "clear" },
   { key: "clearGlow", label: "Glow inside the rim", min: 0, max: 0.5, step: 0.01, value: 0.1, when: "clear" },
   // Canvas UI's glass on the cards (the tiles and the open card; the player keeps Liquid Glass). Its own values are
   // Tailwind's backdrop-blur-md (12px), bg-black/25 and border-white/10, nothing lifted or saturated (lift 1, saturation
@@ -71,7 +71,7 @@ export const GLASS_PARAMS: Param[] = [
   { key: "vibrancy", label: "Vibrancy", min: 0.5, max: 2.5, step: 0.05, value: 1.5, when: "!clear" },
   { key: "shade", label: "Shade bright backdrops", min: 0, max: 1, step: 0.05, value: 0, when: "!clear" },
   { key: "dim", label: "Dim behind an open card", min: 0, max: 0.9, step: 0.05, value: 0.7 },
-  { key: "blurBehind", label: "Blur behind an open card", min: 0, max: 24, step: 0.5, value: 12, unit: "px" },
+  { key: "blurBehind", label: "Blur behind an open card", min: 0, max: 24, step: 0.5, value: 6, unit: "px" },
   // More frost and a fuller fill on the open card: less of the page shows through it.
   { key: "openOpacity", label: "Open card opacity", min: 0, max: 1, step: 0.05, value: 0.8, when: "!clear" },
 ];

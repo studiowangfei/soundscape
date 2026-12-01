@@ -17,23 +17,38 @@ import { fallbackFilter, fillColor, GLASS_PARAMS, GLASS_STORE, glassDefaults, gl
  * hairline lit top and bottom with a soft glow inside, and no shadow.
  */
 
-const Settings = createContext<Params>(glassDefaults());
+const DEFAULTS = glassDefaults();
+const Settings = createContext<Params>(DEFAULTS);
 export const GlassProvider = Settings.Provider;
 export const useGlassSettings = () => useContext(Settings);
+
+/**
+ * The glass settings for a pane that may sit outside the song page: inside it, the page's own (live, as Tune → Glass
+ * changes them); elsewhere (the landing page), the ones remembered in this browser, read when it first renders. Outside
+ * a provider, client only.
+ */
+export function useGlassSettingsOrSaved(): Params {
+  const page = useContext(Settings);
+  const [saved] = useState(() => (page === DEFAULTS ? savedGlass() : DEFAULTS));
+  return page === DEFAULTS ? saved : page;
+}
+
+/** The glass settings remembered in this browser (Tune → Glass), or the defaults. Client only. */
+export function savedGlass(): Params {
+  let saved: unknown = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(GLASS_STORE) ?? "null");
+  } catch {
+    // Unreadable or blocked: the defaults.
+  }
+  return readGlass(saved);
+}
 
 /** Tune → Glass: the settings (remembered in this browser) and the Tune panel group that changes them. */
 export function useGlassTune(): { settings: Params; section: TuneSection } {
   const [settings, setSettings] = useState<Params>(glassDefaults);
-  useEffect(() => {
-    let saved: unknown = null;
-    try {
-      saved = JSON.parse(localStorage.getItem(GLASS_STORE) ?? "null");
-    } catch {
-      // Unreadable or blocked: the defaults.
-    }
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate from localStorage after mount
-    setSettings(readGlass(saved));
-  }, []);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate from localStorage after mount
+  useEffect(() => setSettings(savedGlass()), []);
   const save = (next: Params) => {
     setSettings(next);
     try {
@@ -88,10 +103,14 @@ const FROST_MS = 320;
 
 /**
  * A pane of the given kind (card, open card or player), sized to its element. `sync`: draw the refraction before the
- * first paint (the open card appears mid-animation, so it must have it from the first frame).
+ * first paint (the open card appears mid-animation, so it must have it from the first frame). `look`: its glass given
+ * outright rather than from the kind and Tune → Glass (the landing's search bar). `quantize`: the refraction map is drawn
+ * for widths in steps of this many px and stretched to the pane (a pane whose width moves all the time, the search bar
+ * following the wheel, would otherwise draw a new map every frame; the round ends stretch by a few % at most).
  */
-export function useGlass(kind: GlassKind, { sync = false }: { sync?: boolean } = {}): Glass {
-  const look = glassLook(kind, useContext(Settings));
+export function useGlass(kind: GlassKind, { sync = false, look: given, quantize = 0 }: { sync?: boolean; look?: GlassLook; quantize?: number } = {}): Glass {
+  const settings = useContext(Settings);
+  const look = given ?? glassLook(kind, settings);
   const id = `glass-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const el = useRef<HTMLElement | null>(null);
   const observer = useRef<ResizeObserver | null>(null);
@@ -120,7 +139,8 @@ export function useGlass(kind: GlassKind, { sync = false }: { sync?: boolean } =
     if (w > 0 && h > 0) setSize({ w, h }); // before the first paint, so the first frame has the map
   }, [sync]);
 
-  const map = size && !look.canvas ? mapUrl(size.w, size.h, look.radius, look.bezel, look.shape) : null;
+  const mapWidth = size ? (quantize > 0 ? Math.max(quantize, Math.round(size.w / quantize) * quantize) : size.w) : 0;
+  const map = size && !look.canvas ? mapUrl(mapWidth, size.h, look.radius, look.bezel, look.shape) : null;
 
   // Every displacement pass (three with dispersion: red, green and blue bend by slightly different amounts) takes the
   // bend times its own share, data-k.
