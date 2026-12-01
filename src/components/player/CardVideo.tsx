@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { GlassIcon, useGlassIcons } from "../GlassIcon";
 import { Scrubber } from "./Players";
 import { announcePlay, loadYouTube, onOtherPlay, type YTPlayer } from "./youtube";
 
@@ -24,6 +25,8 @@ export function CardVideo({ id, start, url, thumb, title, ref }: Props) {
   const player = useRef<YTPlayer | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "blocked">("loading");
   const [playing, setPlaying] = useState(false);
+  // Our thumbnail's play button: a white disc, or Liquid Glass (Tune → Icons).
+  const glass = useGlassIcons();
   // Shown only from the moment it plays until it ends; our thumbnail stands in the rest of the time.
   const [started, setStarted] = useState(false);
   const [time, setTime] = useState(start);
@@ -129,7 +132,13 @@ export function CardVideo({ id, start, url, thumb, title, ref }: Props) {
             {/* eslint-disable-next-line @next/next/no-img-element -- remote thumbnail */}
             <img src={thumb} alt="" className="size-full object-cover" />
             <span className="absolute inset-0 grid place-items-center bg-black/15 transition group-hover:bg-black/5">
-              <span className="grid size-14 place-items-center rounded-full bg-white/90 pl-1 text-xl text-black shadow-lg transition group-hover:scale-105">▶</span>
+              {glass ? (
+                <span className="relative size-14 text-white">
+                  <GlassIcon glyph="play" size={56} />
+                </span>
+              ) : (
+                <span className="grid size-14 place-items-center rounded-full bg-white/90 pl-1 text-xl text-black shadow-lg transition group-hover:scale-105">▶</span>
+              )}
             </span>
           </a>
         ) : (
@@ -145,7 +154,13 @@ export function CardVideo({ id, start, url, thumb, title, ref }: Props) {
               <img src={thumb} alt="" className="size-full object-cover" />
               {state === "ready" && (
                 <span className="absolute inset-0 grid place-items-center transition group-hover:bg-black/10">
-                  <span className="grid size-12 place-items-center rounded-full bg-white/85 pl-0.5 text-[15px] text-black shadow-lg transition group-hover:scale-105">▶</span>
+                  {glass ? (
+                    <span className="relative size-12 text-white">
+                      <GlassIcon glyph="play" size={48} />
+                    </span>
+                  ) : (
+                    <span className="grid size-12 place-items-center rounded-full bg-white/85 pl-0.5 text-[15px] text-black shadow-lg transition group-hover:scale-105">▶</span>
+                  )}
                 </span>
               )}
             </button>
