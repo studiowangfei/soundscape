@@ -151,12 +151,12 @@ export const defaults = (specs: Param[]): Params => Object.fromEntries(specs.map
 export const zoomStyle = (p: Params) =>
   ({ "--zoom-to": 1 + p.zoom / 100, animationDuration: `${p.zoomSecs}s`, animationDelay: `${-p.zoomSecs * 0.2}s` }) as React.CSSProperties;
 
-/** The landing page's song wheel (landing/settings.ts wheelSettings turns these into WheelSettings). */
+/** The landing page's song wheel (landing/settings.ts wheelSettings turns these into WheelSettings); drum, focus gap and falloff as the user tuned them (2026-12-01). */
 export const WHEEL_PARAMS: Param[] = [
-  { key: "drum", label: "Drum diameter", min: 50, max: 250, step: 5, value: 125, unit: "% height" },
-  { key: "spacing", label: "Row spacing", min: 1, max: 3, step: 0.05, value: 1.5, unit: "× text" }, // the focus gap keeps the search bar (2.33 × text tall) clear
-  { key: "focusGap", label: "Room around the focused song", min: 0, max: 1.5, step: 0.05, value: 0.5, unit: "× text" },
-  { key: "falloff", label: "Size falloff", min: 0, max: 0.2, step: 0.01, value: 0.08 },
+  { key: "drum", label: "Drum diameter", min: 50, max: 250, step: 5, value: 120, unit: "% height" },
+  { key: "spacing", label: "Row spacing", min: 1, max: 3, step: 0.05, value: 1.5, unit: "× text" }, // the focus gap keeps the search bar (2.25 × text tall) clear
+  { key: "focusGap", label: "Room around the focused song", min: 0, max: 1.5, step: 0.05, value: 0.6, unit: "× text" },
+  { key: "falloff", label: "Size falloff", min: 0, max: 0.2, step: 0.01, value: 0.1 },
   { key: "dim", label: "Other songs' opacity", min: 0.1, max: 1, step: 0.05, value: 0.2 },
   { key: "longest", label: "Longest title width", min: 40, max: 95, step: 1, value: 80, unit: "% width" },
 ];
@@ -169,7 +169,8 @@ const colour = (key: string, label: string, value: number): Param => ({ key, lab
  * Defaults from the Figma design (node 196:2058, 48 px text): a 2 px stroke at 25% white, inside the outline; 24 px from
  * the outline to each icon's 64 px box, above and below as at the sides; 40 px from each icon's box to the text; the
  * icons white (at 50%, like every icon on the site, rather than the design's 30%). Sizes are in em of the wheel's text (× text), so the bar keeps those proportions at any size.
- * Tuned from there (2026-11-04/05): a 1 px stroke at 30%, 1 × text between the text and each icon, the icons at 70%.
+ * Tuned from there (2026-11-04/05): a 1 px stroke at 30%, 1 × text between the text and each icon, the icons at 70%;
+ * (2026-12-01) icons 1.25 × text (60 px at 48 px text), which also sizes every icon on the site (iconBox).
  */
 export const SEARCH_BAR_PARAMS: Param[] = [
   { key: "stroke", label: "Stroke weight", min: 0, max: 8, step: 0.5, value: 1, unit: "px" },
@@ -178,7 +179,7 @@ export const SEARCH_BAR_PARAMS: Param[] = [
   { key: "padX", label: "Padding, sides", min: 0, max: 2, step: 0.01, value: 24 / 48, unit: "× text" },
   { key: "padY", label: "Padding, top and bottom", min: 0, max: 1, step: 0.01, value: 24 / 48, unit: "× text" },
   { key: "gap", label: "Space between text and icons", min: 0, max: 2, step: 0.01, value: 1, unit: "× text" },
-  { key: "icon", label: "Icon size", min: 0.5, max: 3, step: 0.01, value: 64 / 48, unit: "× text" }, // the icon's box; the drawing is 13/16 of it
+  { key: "icon", label: "Icon size", min: 0.5, max: 3, step: 0.01, value: 1.25, unit: "× text" }, // the icon's box; the drawing is 13/16 of it
   colour("iconColor", "Icon colour", 0xffffff),
   { key: "searchOpacity", label: "Sort icon opacity", min: 0, max: 100, step: 5, value: 70, unit: "%" },
   { key: "arrowOpacity", label: "Arrow icon opacity", min: 0, max: 100, step: 5, value: 70, unit: "%" },

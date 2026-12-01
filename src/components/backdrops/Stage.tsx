@@ -95,14 +95,15 @@ export function useStageScene(scene: Scene | null) {
  * A page's own text or controls, faded up as the page arrives: partway into the cover's move when coming from another
  * page, at once otherwise (the delay is taken when it mounts: key it by song to replay it for each song). `as`: the
  * element it is (a div by default), so text blended with the backdrop can fade up itself: a wrapper fading up would
- * isolate it from what's behind.
+ * isolate it from what's behind. `holdsGlass`: it fades up --page-fade rather than its own opacity, and what's in it
+ * applies that to itself (globals.css .page-enter-var): a wrapper fading up would cut glass in it off from the page.
  */
-export function Entrance({ children, className = "", stayFrom, as: Tag = "div" }: { children: ReactNode; className?: string; stayFrom?: Mode; as?: "div" | "p" | "span" }) {
+export function Entrance({ children, className = "", stayFrom, as: Tag = "div", holdsGlass = false }: { children: ReactNode; className?: string; stayFrom?: Mode; as?: "div" | "p" | "span"; holdsGlass?: boolean }) {
   const { entranceDelay, lastMode } = useStage();
   // `stayFrom`: coming from that kind of page, it's already there (a song page's player, song to song): no entrance.
   const [delay] = useState(() => (stayFrom && lastMode() === stayFrom ? null : entranceDelay()));
   return (
-    <Tag className={`${delay === null ? "" : "page-enter"} ${className}`} style={{ "--enter-delay": `${Math.round(delay ?? 0)}ms` } as React.CSSProperties}>
+    <Tag className={`${delay === null ? "" : holdsGlass ? "page-enter-var" : "page-enter"} ${className}`} style={{ "--enter-delay": `${Math.round(delay ?? 0)}ms` } as React.CSSProperties}>
       {children}
     </Tag>
   );
