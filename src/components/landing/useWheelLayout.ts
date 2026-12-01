@@ -1,6 +1,8 @@
 "use client";
 
 import { useLayoutEffect, useMemo, useState } from "react";
+import { useGlassIcons, useIconBar } from "../GlassIcon";
+import { iconsInBar } from "../icon-style";
 import { barChromeOf, type SearchBarLook } from "./settings";
 import { centreFloor, wheelGeometry, type WheelSettings } from "./wheel";
 
@@ -10,7 +12,8 @@ export type WheelLayout = ReturnType<typeof useWheelLayout>;
  * The landing wheel's measurements for this window: the window itself, the titles' widths at 100 px in the serif
  * typeface (measured again on resizing, once the faces have loaded, and when the serif is switched: `fontKey`), and from
  * them the wheel's geometry (wheelGeometry). Its centre text size sizes every icon on the site (iconBox), so the song
- * pages use this too. `ready` once measured in the loaded face.
+ * pages use this too; it's set for the bar with its icons in it, whatever Tune → Icons draws (the circles' wider bar only
+ * takes room from the longest titles). `ready` once measured in the loaded face.
  */
 export function useWheelLayout(titles: string[], fontKey: string | undefined, settings: WheelSettings, look: SearchBarLook) {
   const [view, setView] = useState({ w: 0, h: 0, font: "", loads: 0 });
@@ -42,6 +45,9 @@ export function useWheelLayout(titles: string[], fontKey: string | undefined, se
   const size = view.w ? view : { w: 1440, h: 900 };
   const compact = size.w < 640;
   const bar = barChromeOf(look, compact);
-  const geo = wheelGeometry(settings, size, Math.max(...widthsAt100), bar.em, bar.px, centreFloor(size));
+  const glass = useGlassIcons();
+  const barStyle = useIconBar();
+  const circles = glass && !iconsInBar(barStyle);
+  const geo = wheelGeometry(settings, size, Math.max(...widthsAt100), bar.em, bar.px, centreFloor(size), circles ? barChromeOf(look, compact, true) : undefined);
   return { view, widthsAt100, compact, geo, ready: view.w > 0 && view.loads > 0 };
 }

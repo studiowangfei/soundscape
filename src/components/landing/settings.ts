@@ -161,10 +161,51 @@ export function barParts(look: SearchBarLook, size: number, compact: boolean) {
     : { padX: look.padX * size, icon, gap: look.gap * size, height: inner + 2 * look.padY * size };
 }
 
-/** How much wider the bar is than the text in it: `em` of the wheel's text plus `px` (compact padding and gaps). */
-export function barChromeOf(look: SearchBarLook, compact: boolean) {
-  const icons = 2 * look.icon;
+/** The bar's outline box, px: the title's width plus, at each end, an icon, its gap and the padding; as tall as barParts. */
+export function barBox(look: SearchBarLook, size: number, compact: boolean, titleWidth: number) {
+  const parts = barParts(look, size, compact);
+  return { width: titleWidth + 2 * (parts.icon + parts.padX + parts.gap), height: parts.height };
+}
+
+/**
+ * The bar's stroke colour: as Tune → Search bar sets it, or none with Tune → Icons' Liquid Glass (the bar is glass then).
+ * The stroke keeps its width either way, so the padding, icons and title stay where they are.
+ */
+export const barOutline = (look: SearchBarLook, glass: boolean) => (glass ? "transparent" : `rgb(${look.strokeColor} / ${look.strokeOpacity})`);
+
+/**
+ * With Tune → Icons' circles (Liquid Glass): the sort and arrow move out of the bar into glass circles as tall as it,
+ * either side of a capsule round the title, as iOS sets a toolbar's buttons by its search field. The title is as far from
+ * the capsule's ends as it was from the icons (barParts' gap); between each circle and the capsule, 0.15 of their height.
+ */
+export const CIRCLE_GAP = 0.15;
+export function circleLayout(look: SearchBarLook, size: number, compact: boolean, titleWidth: number) {
+  const parts = barParts(look, size, compact);
+  const disc = parts.height;
+  const gap = CIRCLE_GAP * disc;
+  const capsule = { width: titleWidth + 2 * parts.gap, height: parts.height };
+  return { disc, gap, capsule, width: capsule.width + 2 * (gap + disc) };
+}
+
+/** Whether the point (`x`, `y`) is on a capsule filling `box` (its ends round, their radius half its height). */
+export function onCapsule(box: { left: number; top: number; width: number; height: number }, x: number, y: number) {
+  const r = box.height / 2;
+  const cx = Math.min(Math.max(x, box.left + r), box.left + box.width - r);
+  return (x - cx) ** 2 + (y - (box.top + r)) ** 2 <= r * r;
+}
+
+/**
+ * How much wider the bar is than the text in it: `em` of the wheel's text plus `px` (compact padding and gaps); with
+ * `circles`, the whole of circleLayout (both circles, their gaps and the capsule's ends).
+ */
+export function barChromeOf(look: SearchBarLook, compact: boolean, circles = false) {
   const c = COMPACT_BAR;
+  if (circles) {
+    const line = Math.max(look.icon, LINE);
+    const k = 2 * (1 + CIRCLE_GAP);
+    return compact ? { em: k * line, px: 2 * c.gap + k * 2 * c.padX } : { em: 2 * look.gap + k * (line + 2 * look.padY), px: 0 };
+  }
+  const icons = 2 * look.icon;
   return compact ? { em: icons, px: 2 * (c.padX + c.gap) } : { em: 2 * (look.padX + look.gap) + icons, px: 0 };
 }
 

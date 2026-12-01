@@ -20,6 +20,7 @@ import { TUNING } from "../tuning";
 import { COVER_CHANGE_DRIFT, useTurnTune } from "../useTurnTune";
 import { landingDrift, wheelWay } from "./drift-trial";
 import { useTypeface } from "../useTypeface";
+import { useBarGlassTune, useIconsTune } from "../GlassIcon";
 import { iconBox, LANDING_FOCUS_KEY, LANDING_FOG_SPECS, landingScene, musicSong, pairShown, searchBarLook, sessionGet, sessionSet, useLandingSettings, wheelSettings, type Shown } from "./settings";
 import { SongWheel, type WheelHandle } from "./SongWheel";
 import { landingOrder, shuffleSongs, SORT_STORE, sortSongs, visitOrder, type SortKey } from "./sort";
@@ -51,6 +52,8 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
   const router = useRouter();
   const tune = useLandingSettings();
   const typeface = useTypeface();
+  const icons = useIconsTune();
+  const barGlass = useBarGlassTune();
   // The catalogue shuffled for this visit (the Default order), and the wheel's songs in the order chosen in the sort
   // menu (remembered in this browser); every index below is into them.
   const [shuffled, setShuffled] = useState(catalogue);
@@ -199,9 +202,10 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
   return (
     <main className="fixed inset-0 touch-none overflow-hidden select-none">
       {/* Everything on the page fades up as it arrives (partway into the cover's move, coming from a song), and out on
-          the way to one. */}
-      <Entrance className="absolute inset-0">
-        <div className={`absolute inset-0 transition-[opacity,scale] duration-200 ease-out ${leaving ? "pointer-events-none scale-[0.98] opacity-0" : ""}`}>
+          the way to one: each piece by itself (--page-fade, globals.css), so the search bar's glass stays glass all the
+          while. */}
+      <Entrance className="absolute inset-0" holdsGlass>
+        <div className={`absolute inset-0 transition-[scale] duration-200 ease-out ${leaving ? "page-leaving pointer-events-none scale-[0.98]" : ""}`}>
           <div ref={wheelBox} className="absolute inset-x-0 top-1/2 -translate-y-1/2">
             {/* The old order's rows fading out after a new one is chosen (filled in by fadeOutCopy, not React). */}
             <div ref={ghostBox} aria-hidden inert className="pointer-events-none absolute inset-0" />
@@ -229,8 +233,8 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
               falls, clearing a trail (backdrops/variants.tsx, FogHandle.drip); on an iPhone its first tap also asks for
               the motion sensor, so shaking the phone lets drops fall too (ShakeDrops); like wiping, it holds the wheel still a
               while (AutoRotate). A random song. */}
-          <EmojiButton emoji="💧" box={start !== null ? box : null} pop onClick={() => (askMotion(), window.dispatchEvent(new Event(FOG_PLAYED)), stage.drip("landing"))} aria-label="Make it drop" title="Make it drop" className={LANDING_DROP} />
-          <EmojiButton emoji="🎲" box={start !== null ? box : null} pop onClick={() => (onUser(), wheelRef.current?.roll())} aria-label="I'm feeling lucky" title="I'm feeling lucky" className={LANDING_DICE} />
+          <EmojiButton emoji="💧" box={start !== null ? box : null} pop onClick={() => (askMotion(), window.dispatchEvent(new Event(FOG_PLAYED)), stage.drip("landing"))} aria-label="Make it drop" title="Make it drop" className={`${LANDING_DROP} page-faded`} />
+          <EmojiButton emoji="🎲" box={start !== null ? box : null} pop onClick={() => (onUser(), wheelRef.current?.roll())} aria-label="I'm feeling lucky" title="I'm feeling lucky" className={`${LANDING_DICE} page-faded`} />
           <BackgroundMusic src={music === null ? undefined : songs[music].preview} box={box} />
           <Wordmark leaving={leaving} />
           <ShakeDrops ready={start !== null && !leaving} onDrop={() => stage.drip("landing")} />
@@ -245,6 +249,9 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
             { title: "Wheel", specs: WHEEL_PARAMS, values: tune.settings.wheel, onParam: tune.setWheel },
             { title: "Search bar", specs: SEARCH_BAR_PARAMS, values: tune.settings.bar, onParam: tune.setBar },
             typeface.section,
+            icons.section,
+            // The search bar's glass, while it's glass.
+            ...(icons.glass ? [barGlass] : []),
             coverDrift.section, // drift trial
           ]}
           onReset={tune.reset}

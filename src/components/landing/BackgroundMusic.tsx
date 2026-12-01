@@ -26,7 +26,8 @@ export function BackgroundMusic({ src, box }: { src: string | null | undefined; 
       aria-pressed={on}
       aria-label="Sound"
       title="Sound"
-      className={LANDING_MUSIC}
+      // Fading with the landing (globals.css --page-fade).
+      className={`${LANDING_MUSIC} page-faded`}
     />
   );
 }

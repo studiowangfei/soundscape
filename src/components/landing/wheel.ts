@@ -28,12 +28,15 @@ const MAX_OFFSET = 12;
  * but never under `minSize` (see centreFloor); the row spacing; the drum's radius and the angle between rows on it;
  * and `maxText`, the widest a title may be inside the bar (where the floor wins, longer titles are fitted by rowFit).
  */
-export function wheelGeometry(s: WheelSettings, view: { w: number; h: number }, longestAt100: number, barEm = 0, barPx = 0, minSize = 0) {
+export function wheelGeometry(s: WheelSettings, view: { w: number; h: number }, longestAt100: number, barEm = 0, barPx = 0, minSize = 0, textBar?: { em: number; px: number }) {
   const fit = Math.max(1, s.longest * view.w - barPx) / Math.max(1e-6, longestAt100 / 100 + barEm);
   const centerSize = Math.max(minSize, fit);
   const pitch = s.spacing * centerSize;
   const radius = (s.drum * view.h) / 2;
-  const maxText = Math.max(1, Math.max(s.longest, 0.92) * view.w - barPx - barEm * centerSize);
+  // `textBar`: a bar wider than the one the size is set for (Tune → Icons' circles) takes its room from the longest
+  // titles only, so the text size, and every icon on the site sized from it, stays put.
+  const bar = textBar ?? { em: barEm, px: barPx };
+  const maxText = Math.max(1, Math.max(s.longest, 0.92) * view.w - bar.px - bar.em * centerSize);
   return { centerSize, pitch, radius, stepDeg: (pitch / radius) * (180 / Math.PI), maxText };
 }
 

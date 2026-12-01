@@ -5,7 +5,7 @@ import { claim, HOLD_SLOP, onClaim, release } from "../gesture";
 import { haptic, useSwitchTicks } from "../haptics";
 import { SwitchTick } from "../icon";
 import { WheelMotion } from "./motion";
-import { SearchBar } from "./SearchBar";
+import { SearchBar, SearchBarGlass } from "./SearchBar";
 import { wheelKeyOpens, wheelOwnsKeys, type SearchBarLook } from "./settings";
 import type { SortKey } from "./sort";
 import type { WheelLayout } from "./useWheelLayout";
@@ -302,7 +302,8 @@ export function SongWheel({ titles, index, settings, onFocus, onAim, onArrive, o
           // what reaches past the 1-line-high box (descenders go 0.11 em below it, Chinese characters too; accents above).
           // Both sides alike, so the text stays where it is.
           ...(fit.clip ? { maxWidth: geo.maxText, overflow: "hidden", textOverflow: "ellipsis", paddingBlock: "0.25em" } : {}),
-          opacity: look.opacity,
+          // Faded with the page too (globals.css --page-fade), each row by itself.
+          opacity: `calc(var(--page-fade, 1) * ${look.opacity})`,
           // The focused song gets focusGap × text more room above and below; the rest keep their spacing. The push is
           // made in the row's own depth on the drum, so it's scaled up to undo the perspective (3 × radius).
           transform: `translate(-50%, calc(-50% + ${focusGap(k - pos, settings.focusGap * geo.centerSize) * (1 + (1 - Math.cos((look.angleDeg * Math.PI) / 180)) / 3)}px)) translateZ(${-geo.radius}px) rotateX(${-look.angleDeg}deg) translateZ(${geo.radius}px) scale(${look.scale})`,
@@ -333,6 +334,8 @@ export function SongWheel({ titles, index, settings, onFocus, onAim, onArrive, o
       className="pointer-events-none relative w-full font-serif outline-none"
       style={{ height: Math.min(2 * geo.radius, view.h || 900), perspective: geo.radius * 3 }}
     >
+      {/* The bar's glass goes under the titles (the centred one sits on it, sharp), the bar itself over them. */}
+      {bar && <SearchBarGlass look={bar.look} size={geo.centerSize} titleWidth={titleWidth} compact={compact} hidden={spun} />}
       {rows}
       {bar && (
         <SearchBar
