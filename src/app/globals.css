@@ -201,7 +201,71 @@ html:has([data-song-page]) { overscroll-behavior: none; }
   transition: opacity 320ms ease;
 }
 @media (hover: hover) {
-  .glass-hover:hover .glass-clear-edge { opacity: 1; }
+  .glass-hover:hover .glass-clear-edge, .glass-plain:hover .glass-clear-edge { opacity: 1; }
+}
+
+/* A card's glass as plain CSS (the landing's sort menu, the Liquid Glass icons), and its hover as a card's: frosting
+   over as the tile's frost does (Glass.tsx frostTo: 320ms, easing out), the fill a touch lighter. No lift: the menu
+   moves with motion. */
+.glass-plain {
+  background-color: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-fallback);
+  backdrop-filter: var(--glass-fallback);
+  transition: backdrop-filter 320ms cubic-bezier(0.33, 1, 0.68, 1), -webkit-backdrop-filter 320ms cubic-bezier(0.33, 1, 0.68, 1), background-color 320ms ease;
+}
+@media (hover: hover) {
+  .glass-plain:hover {
+    background-color: var(--glass-fill-hover);
+    -webkit-backdrop-filter: var(--glass-fallback-hover);
+    backdrop-filter: var(--glass-fallback-hover);
+  }
+}
+
+/* A Liquid Glass icon (GlassIcon.tsx): a disc of it inside its button, lit as a hovered card is while the button is
+   pointed at (or, data-on, while what it opens is open), and swelling a little under a press, as iOS's glass buttons do. */
+.glass-disc {
+  transition: backdrop-filter 320ms cubic-bezier(0.33, 1, 0.68, 1), -webkit-backdrop-filter 320ms cubic-bezier(0.33, 1, 0.68, 1), background-color 320ms ease,
+    scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.glass-disc[data-on] {
+  background-color: var(--glass-fill-hover);
+  -webkit-backdrop-filter: var(--glass-fallback-hover);
+  backdrop-filter: var(--glass-fallback-hover);
+}
+.glass-disc[data-on] .glass-clear-edge { opacity: 1; }
+@media (hover: hover) {
+  :hover > .glass-disc, .group:hover .glass-disc {
+    background-color: var(--glass-fill-hover);
+    -webkit-backdrop-filter: var(--glass-fallback-hover);
+    backdrop-filter: var(--glass-fallback-hover);
+  }
+  :hover > .glass-disc .glass-clear-edge, .group:hover .glass-disc .glass-clear-edge { opacity: 1; }
+}
+:active > .glass-disc, .group:active .glass-disc { scale: 1.1; transition-duration: 320ms, 320ms, 320ms, 140ms; }
+@media (prefers-reduced-motion: reduce) {
+  :active > .glass-disc, .group:active .glass-disc { scale: 1; }
+}
+/* The title's capsule between the search bar's circles (SearchBar.tsx SearchBarGlass, GlassIcon.tsx BarPane): lit as the
+   circles are under the pointer, while a mouse is over its shape (data-hover: it lies under the wheel's titles, which take
+   the pointer). Its transitions are in its style, with its fade. */
+.glass-pane-hover[data-hover] {
+  background-color: var(--glass-fill-hover);
+  -webkit-backdrop-filter: var(--glass-fallback-hover);
+  backdrop-filter: var(--glass-fallback-hover);
+}
+.glass-pane-hover[data-hover] .glass-clear-edge { opacity: 1; }
+
+/* A search bar icon straight on the bar's glass (GlassIcon.tsx BarGlyph): a faint round light under it while it's pointed
+   at or what it opens is open, as the sort menu lights its rows (and iOS a button in a glass bar); it swells a little under
+   a press, as the discs do. */
+.bar-glyph { transition: background-color 200ms ease, scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.bar-glyph[data-on] { background-color: rgb(255 255 255 / 0.12); }
+@media (hover: hover) {
+  :hover > .bar-glyph { background-color: rgb(255 255 255 / 0.12); }
+}
+:active > .bar-glyph { scale: 1.1; transition-duration: 200ms, 140ms; }
+@media (prefers-reduced-motion: reduce) {
+  :active > .bar-glyph { scale: 1; }
 }
 .glass-shadow > .glass-clear-edge { opacity: var(--card-fade, 1); transition: none; }
 
@@ -308,12 +372,26 @@ html:has([data-song-page]) { overscroll-behavior: none; }
 @keyframes page-enter {
   from { opacity: 0; transform: translateY(var(--enter-y, 8px)); }
 }
-.page-enter { animation: page-enter 400ms ease-out var(--enter-delay, 0ms) both; }
+/* Held at the start through the delay (backwards), and gone once over: filled forwards, its opacity would stay on the
+   element and cut every glass inside it (the landing's bar and icons, a song page's player) off from the backdrop. */
+.page-enter { animation: page-enter 400ms ease-out var(--enter-delay, 0ms) backwards; }
+/* The landing's entrance and exit (Landing.tsx), which hold glass (the search bar's): its opacity would cut that glass off
+   from the page behind for the whole fade, and the glass would snap on once it was over. So they fade a value instead,
+   --page-fade, which each piece applies to itself (.page-faded, or in its own style); a pane's own opacity leaves its glass
+   be. The same rise, the same timing. --bar-fade, the search bar's fade while the wheel travels (SearchBar.tsx), likewise. */
+@property --page-fade { syntax: "<number>"; inherits: true; initial-value: 1; }
+@property --bar-fade { syntax: "<number>"; inherits: true; initial-value: 1; }
+@keyframes page-enter-var {
+  from { --page-fade: 0; transform: translateY(var(--enter-y, 8px)); }
+}
+.page-enter-var { animation: page-enter-var 400ms ease-out var(--enter-delay, 0ms) backwards; }
+.page-faded { opacity: var(--page-fade, 1); }
+.page-leaving { --page-fade: 0; transition: --page-fade 200ms ease-out, scale 200ms ease-out; }
 /* Held at their start (hidden) until the page lets them go: a song page arriving from another song, until the cover's
    crossfade is over (SongView). The cards' rise too. */
 .entrance-hold .page-enter, .entrance-hold .glass-rise { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {
-  .page-enter { animation: none; }
+  .page-enter, .page-enter-var { animation: none; }
 }
 
 /* The moving cover's glow (backdrops/Stage.tsx): soft all round, as the fog's blurred bleed is. */
