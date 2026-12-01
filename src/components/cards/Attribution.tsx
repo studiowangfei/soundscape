@@ -45,8 +45,8 @@ function SourceLine({ icon, text, expanded, href }: { icon: ReactNode; text: str
       <span className="truncate">{text}</span>
     </>
   );
-  if (!expanded) return <p className="flex min-w-0 items-center gap-2 text-[12px] text-white/55">{body}</p>;
-  const line = "flex min-w-0 items-center gap-3 text-[16px] text-[#888]";
+  if (!expanded) return <p className="flex min-w-0 items-center gap-2 text-[12px] text-white/40">{body}</p>;
+  const line = "flex min-w-0 items-center gap-3 text-[16px] text-[#777]";
   return href ? (
     <a href={href} target="_blank" rel="noopener noreferrer" className={`${line} transition-colors hover:text-white/80`}>
       {body}
