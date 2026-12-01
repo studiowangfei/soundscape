@@ -13,7 +13,7 @@ import { CardGrid } from "./cards/CardGrid";
 import { rowCards } from "./cards/row";
 import { useMobileCard } from "./cards/useMobileCard";
 import { GlassProvider, useGlassTune } from "./glass/Glass";
-import { Hit, ICON_HOVER, TOP_RIGHT } from "./icon";
+import { DRAWING, Hit, ICON_HOVER, TOP_RIGHT } from "./icon";
 import { iconBox, LANDING_FOCUS_KEY, landingScene, searchBarLook, sessionSet, useLandingSettings, wheelSettings } from "./landing/settings";
 import { landingOrder, visitOrder } from "./landing/sort";
 import { useWheelLayout } from "./landing/useWheelLayout";
@@ -26,6 +26,7 @@ import { TUNING } from "./tuning";
 import { useSongClose, useSongTurn } from "./useSongTurn";
 import { useTurnTune } from "./useTurnTune";
 import { useTypeface } from "./useTypeface";
+import { GlassIcon, useIconsTune } from "./GlassIcon";
 
 /**
  * One song, laid out after the Figma song page: the title, artist and preview player at the top left, and the cards in
@@ -46,6 +47,7 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
   const [variant, setVariant] = useBackdropVariant();
   const tune = useBackdropParams();
   const typeface = useTypeface();
+  const iconsTune = useIconsTune();
   const glass = useGlassTune();
   const mobileCard = useMobileCard();
   const playerBelow = mobileCard.player === "below";
@@ -122,7 +124,8 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
     <GlassProvider value={glass.settings}>
     <main data-song-page className={`flex min-h-dvh w-full flex-col ${held ? "entrance-hold" : ""}`} style={{ "--corner-box": box ? `${box}px` : undefined, "--enter-y": turnedIn < 0 ? "-8px" : undefined } as React.CSSProperties}>
       {/* Back to all songs: the landing page, its wheel on this song. In the top right corner, and drawn as
-          big as it and the search bar's icons (Phosphor's x-circle, svg/x-circle.svg, its ring 13/16 of its box). */}
+          big as it and the search bar's icons (Phosphor's x-circle, svg/x-circle.svg, its ring 13/16 of its box; with Tune
+          → Icons a Liquid Glass button, its disc as big as the ring, fully opaque). */}
       <Link
         href="/"
         onClick={() => sessionSet(LANDING_FOCUS_KEY, entry.slug)}
@@ -132,14 +135,18 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
         }}
         aria-label="Close, back to song wheel"
         title="Back to song wheel"
-        className={`${TOP_RIGHT} ${ICON_HOVER} text-[rgb(var(--icon))] ${box ? "" : "invisible"}`}
+        className={`${TOP_RIGHT} ${iconsTune.glass ? "" : ICON_HOVER} text-[rgb(var(--icon))] ${box ? "" : "invisible"}`}
         // The landing search bar arrow's colour and opacity (Tune → Search bar), so the two read as one set of icons.
         style={{ width: box ?? 0, height: box ?? 0, "--icon": look.iconColor, "--icon-a": look.arrowOpacity } as React.CSSProperties}
       >
         {box && <Hit size={box} />}
-        <svg viewBox="0 0 256 256" className="size-full" fill="currentColor" aria-hidden>
-          <path d="M165.66,101.66,139.31,128l26.35,26.34a8,8,0,0,1-11.32,11.32L128,139.31l-26.34,26.35a8,8,0,0,1-11.32-11.32L116.69,128,90.34,101.66a8,8,0,0,1,11.32-11.32L128,116.69l26.34-26.35a8,8,0,0,1,11.32,11.32ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z" />
-        </svg>
+        {iconsTune.glass && box ? (
+          <GlassIcon glyph="close" size={box * DRAWING} />
+        ) : (
+          <svg viewBox="0 0 256 256" className="size-full" fill="currentColor" aria-hidden>
+            <path d="M165.66,101.66,139.31,128l26.35,26.34a8,8,0,0,1-11.32,11.32L128,139.31l-26.34,26.35a8,8,0,0,1-11.32-11.32L116.69,128,90.34,101.66a8,8,0,0,1,11.32-11.32L128,116.69l26.34-26.35a8,8,0,0,1,11.32,11.32ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z" />
+          </svg>
+        )}
       </Link>
       {/* The title and artist at the top left of the window on every screen (on phones as the Figma's mobile frame has
           them, 20px in from the left). The title runs as wide as there's room for, on one line where it fits: on the
@@ -195,7 +202,7 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
           params={tune.params[variant]}
           onParam={(key, v) => tune.setParam(variant, key, v)}
           onReset={() => tune.reset(variant)}
-          lead={[typeface.section]}
+          lead={[typeface.section, iconsTune.section]}
           extra={[glass.section, mobileCard.section, turnTune.section]}
         />
       )}
