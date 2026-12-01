@@ -58,7 +58,7 @@ export function SongWheel({ titles, index, settings, onFocus, onAim, onArrive, o
   const rootRef = useRef<HTMLDivElement>(null);
 
   const { view, widthsAt100, compact, geo } = layout;
-  const fitOf = (k: number) => rowFit(widthsAt100[wrap(k, count)], geo.centerSize, geo.maxText);
+  const fitOf = (k: number) => rowFit(widthsAt100[wrap(k, count)], geo.textSize, geo.maxText);
 
   const motion = useRef<WheelMotion | null>(null);
   if (motion.current == null) motion.current = new WheelMotion(count, index, { pitch: geo.pitch, reduced: false });
@@ -304,7 +304,8 @@ export function SongWheel({ titles, index, settings, onFocus, onAim, onArrive, o
           ...(fit.clip ? { maxWidth: geo.maxText, overflow: "hidden", textOverflow: "ellipsis", paddingBlock: "0.25em" } : {}),
           // Faded with the page too (globals.css --page-fade), each row by itself.
           opacity: `calc(var(--page-fade, 1) * ${look.opacity})`,
-          // The focused song gets focusGap × text more room above and below; the rest keep their spacing. The push is
+          // The focused song gets focusGap × text more room above and below; the rest keep their spacing. The text is the
+          // bar's (centerSize, not Title size's): the room keeps the bar clear, and the bar keeps its size. The push is
           // made in the row's own depth on the drum, so it's scaled up to undo the perspective (3 × radius).
           transform: `translate(-50%, calc(-50% + ${focusGap(k - pos, settings.focusGap * geo.centerSize) * (1 + (1 - Math.cos((look.angleDeg * Math.PI) / 180)) / 3)}px)) translateZ(${-geo.radius}px) rotateX(${-look.angleDeg}deg) translateZ(${geo.radius}px) scale(${look.scale})`,
           backfaceVisibility: "hidden",

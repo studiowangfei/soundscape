@@ -112,7 +112,7 @@ export function useLandingSettings() {
 /** The Wheel group's values (percentages in the panel) as the wheel's settings; anything missing comes from the defaults. */
 export function wheelSettings(values: Params): WheelSettings {
   const p = { ...defaults(WHEEL_PARAMS), ...values };
-  return { drum: p.drum / 100, spacing: p.spacing, focusGap: p.focusGap, falloff: p.falloff, longest: p.longest / 100, dim: p.dim };
+  return { drum: p.drum / 100, spacing: p.spacing, focusGap: p.focusGap, falloff: p.falloff, longest: p.longest / 100, dim: p.dim, titleSize: p.titleSize / 100 };
 }
 
 /**
@@ -126,6 +126,8 @@ export type SearchBarLook = {
   padX: number;
   padY: number;
   gap: number;
+  /** Phones: px either side of the title (COMPACT_BAR). */
+  phoneGap: number;
   /** Each icon's box, square, in em of the title (the drawing is 13/16 of it, as Phosphor draws it). */
   icon: number;
   iconColor: string;
@@ -136,9 +138,10 @@ export type SearchBarLook = {
 /**
  * On narrow screens (phones held upright) the bar's side padding and the gaps between icons and text are set in px: in
  * em of the type there, they'd take width the titles need. Measured to the icons' boxes, like the design's; the drawings
- * sit a few px inside them. The padding above and below the icons is the same as at the sides.
+ * sit a few px inside them. The padding above and below the icons is the same as at the sides. The gap (either side of
+ * the title, to the icons or the capsule's ends) is Tune → Search bar's "Space beside the title (phones)"; this is its default.
  */
-export const COMPACT_BAR = { padX: 10, gap: 16 };
+export const COMPACT_BAR = { padX: 10, gap: defaults(SEARCH_BAR_PARAMS).phoneGap };
 
 /**
  * Every icon's box on the site, px, for the wheel's centre text size `size`: the search bar's two, and the corner ones
@@ -157,7 +160,7 @@ export function barParts(look: SearchBarLook, size: number, compact: boolean) {
   const icon = iconBox(look, size);
   const inner = Math.max(icon, LINE * size);
   return compact
-    ? { ...COMPACT_BAR, icon, height: inner + 2 * COMPACT_BAR.padX }
+    ? { padX: COMPACT_BAR.padX, icon, gap: look.phoneGap, height: inner + 2 * COMPACT_BAR.padX }
     : { padX: look.padX * size, icon, gap: look.gap * size, height: inner + 2 * look.padY * size };
 }
 
@@ -187,6 +190,9 @@ export function circleLayout(look: SearchBarLook, size: number, compact: boolean
   return { disc, gap, capsule, width: capsule.width + 2 * (gap + disc) };
 }
 
+/** The song page's Close with Tune → Icons' Liquid Glass: a circle 80% as big as the search bar's sort and arrow, px (the user's, 2026-12-01). */
+export const closeCircle = (look: SearchBarLook, size: number, compact: boolean) => 0.8 * circleLayout(look, size, compact, 0).disc;
+
 /** Whether the point (`x`, `y`) is on a capsule filling `box` (its ends round, their radius half its height). */
 export function onCapsule(box: { left: number; top: number; width: number; height: number }, x: number, y: number) {
   const r = box.height / 2;
@@ -203,10 +209,10 @@ export function barChromeOf(look: SearchBarLook, compact: boolean, circles = fal
   if (circles) {
     const line = Math.max(look.icon, LINE);
     const k = 2 * (1 + CIRCLE_GAP);
-    return compact ? { em: k * line, px: 2 * c.gap + k * 2 * c.padX } : { em: 2 * look.gap + k * (line + 2 * look.padY), px: 0 };
+    return compact ? { em: k * line, px: 2 * look.phoneGap + k * 2 * c.padX } : { em: 2 * look.gap + k * (line + 2 * look.padY), px: 0 };
   }
   const icons = 2 * look.icon;
-  return compact ? { em: icons, px: 2 * (c.padX + c.gap) } : { em: 2 * (look.padX + look.gap) + icons, px: 0 };
+  return compact ? { em: icons, px: 2 * (c.padX + look.phoneGap) } : { em: 2 * (look.padX + look.gap) + icons, px: 0 };
 }
 
 /** The Search bar group's values as its look; anything missing comes from the defaults. */
@@ -220,6 +226,7 @@ export function searchBarLook(values: Params): SearchBarLook {
     padX: p.padX,
     padY: p.padY,
     gap: p.gap,
+    phoneGap: p.phoneGap,
     icon: p.icon,
     iconColor: rgb(p.iconColor),
     searchOpacity: p.searchOpacity / 100,

@@ -2,9 +2,13 @@
 
 export type SortKey = "year" | "title" | "default";
 
-/** The sort menu's options, in its order: a name, and what the order runs from and to. */
+/**
+ * The sort menu's options, in its order: a name, and a second line (what the order runs from and to). Shuffled is the
+ * visit's shuffle, saved as "default" (its name until 2026-12-01, so a choice already remembered stands); choosing it,
+ * even when it's the order already, shuffles anew (reshuffleVisit).
+ */
 export const SORTS: { key: SortKey; label: string; detail?: string }[] = [
-  { key: "default", label: "Default" },
+  { key: "default", label: "Shuffled", detail: "It sounds lucky" },
   { key: "year", label: "Year of release", detail: "Oldest to Newest" },
   { key: "title", label: "Alphabetical", detail: "A to Z" },
 ];
@@ -12,7 +16,7 @@ export const SORTS: { key: SortKey; label: string; detail?: string }[] = [
 /** Remembered in this browser, like a sort order on iOS and macOS. */
 export const SORT_STORE = "soundscape.landing.sort";
 
-/** The session key for the seed of the Default order's shuffle: a new order each visit, kept while you come and go. */
+/** The session key for the seed of the Shuffled order's shuffle: a new order each visit, kept while you come and go. */
 export const SHUFFLE_STORE = "soundscape.landing.shuffle";
 
 export const isSortKey = (v: unknown): v is SortKey => SORTS.some((s) => s.key === v);
@@ -33,6 +37,20 @@ export function sortSongs<T extends { title: string; year: number | null }>(song
 
 /** A new shuffle seed (a 32-bit integer), as text for sessionStorage. */
 export const newShuffleSeed = () => String(Math.floor(Math.random() * 2 ** 32));
+
+/**
+ * Shuffled chosen again: a new seed for this visit, saved (browser only; the storage is passed in tests), so its other
+ * pages (a song page's previous and next) keep to the new order.
+ */
+export function reshuffleVisit(session: Storage = globalThis.sessionStorage): string {
+  const seed = newShuffleSeed();
+  try {
+    session.setItem(SHUFFLE_STORE, seed);
+  } catch {
+    // Not remembered: this page alone has it.
+  }
+  return seed;
+}
 
 /** The songs shuffled by `seed` (the same seed, the same order), as a new array; an unusable seed leaves them as they are. */
 export function shuffleSongs<T>(songs: T[], seed: string | null): T[] {
@@ -55,7 +73,7 @@ export function shuffleSongs<T>(songs: T[], seed: string | null): T[] {
 }
 
 /**
- * The landing wheel's order: the catalogue shuffled by this visit's seed (the Default order), then sorted by `key`. A
+ * The landing wheel's order: the catalogue shuffled by this visit's seed (the Shuffled order), then sorted by `key`. A
  * song page's previous and next go by it too, so they step through the songs as the wheel lists them.
  */
 export function landingOrder<T extends { title: string; year: number | null }>(songs: T[], seed: string | null, key: SortKey): T[] {
@@ -64,7 +82,7 @@ export function landingOrder<T extends { title: string; year: number | null }>(s
 
 /**
  * This visit's order, as any page reads it (browser only; the storages are passed in tests): the sort chosen, remembered
- * in this browser (else Default), and the visit's shuffle seed, made now if this is the visit's first page, so that the
+ * in this browser (else Shuffled), and the visit's shuffle seed, made now if this is the visit's first page, so that the
  * pages after it (the landing page, other songs) all keep to the same order.
  */
 export function visitOrder(local: Storage = globalThis.localStorage, session: Storage = globalThis.sessionStorage): { sort: SortKey; seed: string } {

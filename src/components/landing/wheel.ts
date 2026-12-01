@@ -17,6 +17,8 @@ export type WheelSettings = {
   longest: number;
   /** Opacity of the songs right next to the centred one (further ones fade further). */
   dim: number;
+  /** The titles' size, as a multiple of the size that fits (`longest`); 1 when not given. The bar and icons keep theirs. */
+  titleSize?: number;
 };
 
 /** Rows further than this from the centre are never drawn. */
@@ -27,17 +29,20 @@ const MAX_OFFSET = 12;
  * 100 px, plus the bar round it, `barEm` em and `barPx` px wider, spans `longest` of the width; every title uses it),
  * but never under `minSize` (see centreFloor); the row spacing; the drum's radius and the angle between rows on it;
  * and `maxText`, the widest a title may be inside the bar (where the floor wins, longer titles are fitted by rowFit).
+ * `textSize` is what the titles are set at (Title size × the centre size), and the rows are spaced by it; the bar, and
+ * every icon on the site, are sized from `centerSize`, so they keep their size as the titles grow or shrink.
  */
 export function wheelGeometry(s: WheelSettings, view: { w: number; h: number }, longestAt100: number, barEm = 0, barPx = 0, minSize = 0, textBar?: { em: number; px: number }) {
   const fit = Math.max(1, s.longest * view.w - barPx) / Math.max(1e-6, longestAt100 / 100 + barEm);
   const centerSize = Math.max(minSize, fit);
-  const pitch = s.spacing * centerSize;
+  const textSize = centerSize * (s.titleSize ?? 1);
+  const pitch = s.spacing * textSize;
   const radius = (s.drum * view.h) / 2;
   // `textBar`: a bar wider than the one the size is set for (Tune → Icons' circles) takes its room from the longest
   // titles only, so the text size, and every icon on the site sized from it, stays put.
   const bar = textBar ?? { em: barEm, px: barPx };
   const maxText = Math.max(1, Math.max(s.longest, 0.92) * view.w - bar.px - bar.em * centerSize);
-  return { centerSize, pitch, radius, stepDeg: (pitch / radius) * (180 / Math.PI), maxText };
+  return { centerSize, textSize, pitch, radius, stepDeg: (pitch / radius) * (180 / Math.PI), maxText };
 }
 
 /**

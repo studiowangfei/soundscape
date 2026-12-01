@@ -23,7 +23,7 @@ import { useTypeface } from "../useTypeface";
 import { useBarGlassTune, useIconsTune } from "../GlassIcon";
 import { iconBox, LANDING_FOCUS_KEY, LANDING_FOG_SPECS, landingScene, musicSong, pairShown, searchBarLook, sessionGet, sessionSet, useLandingSettings, wheelSettings, type Shown } from "./settings";
 import { SongWheel, type WheelHandle } from "./SongWheel";
-import { landingOrder, shuffleSongs, SORT_STORE, sortSongs, visitOrder, type SortKey } from "./sort";
+import { landingOrder, reshuffleVisit, shuffleSongs, SORT_STORE, sortSongs, visitOrder, type SortKey } from "./sort";
 import { useWheelLayout } from "./useWheelLayout";
 import { prefetchRows } from "./wheel";
 
@@ -54,10 +54,13 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
   const typeface = useTypeface();
   const icons = useIconsTune();
   const barGlass = useBarGlassTune();
-  // The catalogue shuffled for this visit (the Default order), and the wheel's songs in the order chosen in the sort
+  // The catalogue shuffled for this visit (the Shuffled order), and the wheel's songs in the order chosen in the sort
   // menu (remembered in this browser); every index below is into them.
   const [shuffled, setShuffled] = useState(catalogue);
   const [sort, setSort] = useState<SortKey>("default");
+  // Each new order chosen (a sort, or Shuffled again), so the wheel comes up afresh on the same song (rather than rolling
+  // from where the song was in the old order to where it is in the new).
+  const [orders, setOrders] = useState(0);
   const songs = useMemo(() => sortSongs(shuffled, sort), [shuffled, sort]);
   const titles = useMemo(() => songs.map((s) => s.title), [songs]);
   const wheel = wheelSettings(tune.settings.wheel);
@@ -92,8 +95,8 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
     setStart(Math.max(0, landingOrder(catalogue, seed, order).findIndex((s) => s.slug === slug)));
   }, [catalogue]);
 
-  // A new order: the song in focus stays in focus (the wheel comes back up on it, now among other neighbours), and so
-  // does the background. The list cross-fades in turn: a still copy of the old rows fades out, then the new ones fade
+  // A new order (or Shuffled chosen again: shuffled anew): the song in focus stays in focus (the wheel comes back up on
+  // it, now among other neighbours), and so does the background. The list cross-fades in turn: a still copy of the old rows fades out, then the new ones fade
   // in (never both at once), the focused song and the bar staying put.
   const wheelBox = useRef<HTMLDivElement>(null);
   const ghostBox = useRef<HTMLDivElement>(null);
@@ -105,18 +108,22 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
       // Hidden until the old rows have gone, then up to its own opacity.
       row.animate([{ opacity: 0, offset: 0 }], { duration: FADE_IN_MS, delay: FADE_OUT_MS, easing: "ease-out", fill: "backwards" });
     }
-  }, [sort]);
+  }, [sort, shuffled]);
   const reorder = (next: SortKey) => {
-    if (next === sort) return;
+    const reshuffle = next === "default";
+    if (next === sort && !reshuffle) return;
     onUser();
     const old = wheelBox.current?.querySelector("[role='listbox']");
     if (old && ghostBox.current) {
       fadeOutCopy(old, ghostBox.current);
       crossFade.current = true;
     }
-    const nextSongs = sortSongs(shuffled, next);
+    const mixed = reshuffle ? shuffleSongs(catalogue, reshuffleVisit()) : shuffled;
+    const nextSongs = sortSongs(mixed, next);
     const at = (i: number) => nextSongs.indexOf(songs[i]);
+    setShuffled(mixed);
     setSort(next);
+    setOrders((n) => n + 1);
     setStart(at(focused));
     setWanted(null);
     setFocus(null);
@@ -210,9 +217,9 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
             {/* The old order's rows fading out after a new one is chosen (filled in by fadeOutCopy, not React). */}
             <div ref={ghostBox} aria-hidden inert className="pointer-events-none absolute inset-0" />
             {start !== null && (
-              // A new order brings the wheel up afresh on the same song.
+              // A new order (a sort, or Shuffled again) brings the wheel up afresh on the same song.
               <SongWheel
-                key={sort}
+                key={orders}
                 titles={titles}
                 index={index}
                 settings={wheel}
@@ -234,7 +241,7 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
               the motion sensor, so shaking the phone lets drops fall too (ShakeDrops); like wiping, it holds the wheel still a
               while (AutoRotate). A random song. */}
           <EmojiButton emoji="💧" box={start !== null ? box : null} pop onClick={() => (askMotion(), window.dispatchEvent(new Event(FOG_PLAYED)), stage.drip("landing"))} aria-label="Make it drop" title="Make it drop" className={`${LANDING_DROP} page-faded`} />
-          <EmojiButton emoji="🎲" box={start !== null ? box : null} pop onClick={() => (onUser(), wheelRef.current?.roll())} aria-label="I'm feeling lucky" title="I'm feeling lucky" className={`${LANDING_DICE} page-faded`} />
+          <EmojiButton emoji="🎲" box={start !== null ? box : null} pop onClick={() => (onUser(), wheelRef.current?.roll())} aria-label="It sounds lucky" title="It sounds lucky" className={`${LANDING_DICE} page-faded`} />
           <BackgroundMusic src={music === null ? undefined : songs[music].preview} box={box} />
           <Wordmark leaving={leaving} />
           <ShakeDrops ready={start !== null && !leaving} onDrop={() => stage.drip("landing")} />
