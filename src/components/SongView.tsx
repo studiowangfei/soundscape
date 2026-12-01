@@ -14,7 +14,7 @@ import { rowCards } from "./cards/row";
 import { useMobileCard } from "./cards/useMobileCard";
 import { GlassProvider, useGlassTune } from "./glass/Glass";
 import { DRAWING, Hit, ICON_HOVER, TOP_RIGHT } from "./icon";
-import { iconBox, LANDING_FOCUS_KEY, landingScene, searchBarLook, sessionSet, useLandingSettings, wheelSettings } from "./landing/settings";
+import { closeCircle, iconBox, LANDING_FOCUS_KEY, landingScene, searchBarLook, sessionSet, useLandingSettings, wheelSettings } from "./landing/settings";
 import { landingOrder, visitOrder } from "./landing/sort";
 import { useWheelLayout } from "./landing/useWheelLayout";
 import { ShakeDrops } from "./landing/ShakeDrops";
@@ -26,7 +26,8 @@ import { TUNING } from "./tuning";
 import { useSongClose, useSongTurn } from "./useSongTurn";
 import { useTurnTune } from "./useTurnTune";
 import { useTypeface } from "./useTypeface";
-import { GlassIcon, useIconsTune } from "./GlassIcon";
+import { BarPane, GlyphSvg, useIconsTune } from "./GlassIcon";
+import { glyphSize } from "./icon-style";
 
 /**
  * One song, laid out after the Figma song page: the title, artist and preview player at the top left, and the cards in
@@ -56,7 +57,10 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
   const landing = useLandingSettings().settings;
   const look = searchBarLook(landing.bar);
   const layout = useWheelLayout(titles, typeface.key, wheelSettings(landing.wheel), look);
-  const box = layout.ready ? iconBox(look, layout.geo.centerSize) : null;
+  // With Tune → Icons' Liquid Glass it's a circle 80% as big as the search bar's sort and arrow, in their glass; its box is
+  // then 16/13 of it, as the outline's ring is 13/16 of its box, so the page lines up with it the same way (--corner-box).
+  const disc = layout.ready && iconsTune.glass ? closeCircle(look, layout.geo.centerSize, layout.compact) : null;
+  const box = disc ? disc / DRAWING : layout.ready ? iconBox(look, layout.geo.centerSize) : null;
   const backdrop = { title: entry.title, artist: entry.artist, cover: `/covers/${entry.cover.file}`, coverKind: entry.cover.kind };
   // The backdrop is the site's one window (backdrops/Stage.tsx): this song's pane on it (a new one per style while tuning,
   // so switching styles crossfades).
@@ -124,8 +128,9 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
     <GlassProvider value={glass.settings}>
     <main data-song-page className={`flex min-h-dvh w-full flex-col ${held ? "entrance-hold" : ""}`} style={{ "--corner-box": box ? `${box}px` : undefined, "--enter-y": turnedIn < 0 ? "-8px" : undefined } as React.CSSProperties}>
       {/* Back to all songs: the landing page, its wheel on this song. In the top right corner, and drawn as
-          big as it and the search bar's icons (Phosphor's x-circle, svg/x-circle.svg, its ring 13/16 of its box; with Tune
-          → Icons a Liquid Glass button, its disc as big as the ring, fully opaque). */}
+          big as it and the search bar's icons (Phosphor's x-circle, svg/x-circle.svg, its ring 13/16 of its box); with Tune
+          → Icons a circle of the search bar's glass (Tune → Search bar glass) 80% as big as its sort and arrow, and lit, swelling
+          under a press, as they are (globals.css .glass-disc). */}
       <Link
         href="/"
         onClick={() => sessionSet(LANDING_FOCUS_KEY, entry.slug)}
@@ -140,8 +145,10 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
         style={{ width: box ?? 0, height: box ?? 0, "--icon": look.iconColor, "--icon-a": look.arrowOpacity } as React.CSSProperties}
       >
         {box && <Hit size={box} />}
-        {iconsTune.glass && box ? (
-          <GlassIcon glyph="close" size={box * DRAWING} />
+        {disc ? (
+          <BarPane height={disc} disc className="absolute top-1/2 left-1/2" style={{ width: disc, height: disc, translate: "-50% -50%" }}>
+            <GlyphSvg glyph="close" size={glyphSize(disc)} />
+          </BarPane>
         ) : (
           <svg viewBox="0 0 256 256" className="size-full" fill="currentColor" aria-hidden>
             <path d="M165.66,101.66,139.31,128l26.35,26.34a8,8,0,0,1-11.32,11.32L128,139.31l-26.34,26.35a8,8,0,0,1-11.32-11.32L116.69,128,90.34,101.66a8,8,0,0,1,11.32-11.32L128,116.69l26.34-26.35a8,8,0,0,1,11.32,11.32ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z" />

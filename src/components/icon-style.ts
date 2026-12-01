@@ -89,7 +89,7 @@ export const barGlyphSize = (size: number, bar: Params) => glyphSize(size) * (ba
 
 /**
  * Tune → Search bar glass: the glass of the bar and, with circles, of its two circles. It's the cards' Clear glass as
- * tuned in this browser (Tune → Glass) with half its blur and a lighter haze (BAR_GLASS, the user's, 2026-12-01), and
+ * tuned in this browser (Tune → Glass) with half its blur, a lighter haze and half its rim (BAR_GLASS, the user's, 2026-12-01), and
  * follows the rest of it; what's changed here is the bar's own (BAR_GLASS_STORE), and its Reset goes back to that. Frost is the haze over what's behind (dark – light); on desktop Chromium the lens
  * (Refraction, Edge width) bends what's behind round the rim, as on the cards.
  */
@@ -108,7 +108,7 @@ const BAR_GLASS_LABELS: Record<string, string> = {
 // Shown whatever the cards' glass is (their `when` is Tune → Glass's own).
 export const BAR_GLASS_PARAMS: Param[] = Object.entries(BAR_GLASS_LABELS).map(([key, label]) => ({ ...GLASS_PARAMS.find((p) => p.key === key)!, label, when: undefined }));
 
-export const BAR_GLASS: Params = { clearBlur: 3, clearTint: 0.075 };
+export const BAR_GLASS: Params = { clearBlur: 3, clearTint: 0.075, clearRim: 0.05 };
 
 /** The bar's glass settings: the cards' (`card`) as BAR_GLASS changes them, with the bar's own as saved (`saved`), each kept to its slider. */
 export function barGlassSettings(card: Params, saved: unknown): Params {
