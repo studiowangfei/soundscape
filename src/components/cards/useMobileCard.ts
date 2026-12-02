@@ -20,7 +20,7 @@ import {
 } from "./variants";
 
 /** A choice remembered in this browser (`store` in localStorage): the default until it's read, then what was saved. */
-function useSavedChoice<K extends string>(store: string, fallback: K, read: (saved: unknown) => K): [K, (next: K) => void] {
+export function useSavedChoice<K extends string>(store: string, fallback: K, read: (saved: unknown) => K): [K, (next: K) => void] {
   const [value, setValue] = useState<K>(fallback);
   useEffect(() => {
     let saved: string | null = null;
