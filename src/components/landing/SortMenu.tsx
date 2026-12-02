@@ -30,8 +30,8 @@ type Props = {
 };
 
 /**
- * The sort menu, a pull-down as iOS and macOS show one: a "Sort By" title, the orders in a column with a checkmark by
- * the one in use, laid out as Apple's Liquid Glass menu (MENU) in the song page's card glass. It grows out of its button, below it (above if there's no room),
+ * The sort menu, a pull-down as iOS and macOS show one: the orders in a column with a checkmark by the one in use (no
+ * title: the user took the "Sort By" one out, 2026-12-01; screen readers still hear it, aria-label), laid out as Apple's Liquid Glass menu (MENU) in the song page's card glass. It grows out of its button, below it (above if there's no room),
  * and closes on a choice, Escape, or a press or scroll anywhere else; that press is used up, as on iOS (it doesn't also
  * turn the wheel or press what's under it). The pointer or the arrow keys pick out an order, a click or Enter chooses.
  */
@@ -150,8 +150,6 @@ function Menu({ anchor, under, value, onChange, onClose }: Props) {
       }
       className="glass-plain fixed z-50 overflow-hidden px-2 py-2.5 font-sans text-white outline-none select-none"
     >
-      {/* The kit has no title; Apple's guidelines keep one where it adds meaning, as here (a funnel often means a filter). */}
-      <p className="relative pt-1 pr-2 pb-1.5 pl-10 text-[13px] leading-4 text-white/60">Sort By</p>
       {SORTS.map((s, i) => (
         <button
           key={s.key}

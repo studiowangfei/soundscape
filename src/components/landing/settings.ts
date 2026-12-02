@@ -144,8 +144,19 @@ export type SearchBarLook = {
 export const COMPACT_BAR = { padX: 10, gap: defaults(SEARCH_BAR_PARAMS).phoneGap };
 
 /**
- * Every icon's box on the site, px, for the wheel's centre text size `size`: the search bar's two, and the corner ones
- * (music, Close) drawn as big (see components/icon.tsx). One size for every title, however a long one is set to fit.
+ * The search bar's sort and arrow, their box in em of the wheel's text: 1.25, the Icon size the user tuned (2026-12-01),
+ * kept for them when Icon size became the emoji's alone (the same day). It sizes the bar and its circles, and so the
+ * song page's Close (closeCircle), and the drawn icons elsewhere (barIcon).
+ */
+export const BAR_ICON = 1.25;
+
+/** A drawn icon's box on the site, px, for the wheel's centre text size `size`: the sort and arrow's, as in the bar. */
+export const barIcon = (size: number) => BAR_ICON * size;
+
+/**
+ * The landing page's emoji's box, px (the 💧, the 🎲 and the music: components/icon.tsx), for the wheel's centre text
+ * size `size`: Tune → Search bar's Icon size, in em of that text. One size for every title, however a long one is set
+ * to fit.
  */
 export const iconBox = (look: SearchBarLook, size: number) => look.icon * size;
 
@@ -157,7 +168,7 @@ const LINE = 60 / 48;
  * whichever is taller, plus the padding above and below), in px, at the wheel's text size `size`.
  */
 export function barParts(look: SearchBarLook, size: number, compact: boolean) {
-  const icon = iconBox(look, size);
+  const icon = barIcon(size);
   const inner = Math.max(icon, LINE * size);
   return compact
     ? { padX: COMPACT_BAR.padX, icon, gap: look.phoneGap, height: inner + 2 * COMPACT_BAR.padX }
@@ -190,8 +201,28 @@ export function circleLayout(look: SearchBarLook, size: number, compact: boolean
   return { disc, gap, capsule, width: capsule.width + 2 * (gap + disc) };
 }
 
-/** The song page's Close with Tune → Icons' Liquid Glass: a circle 80% as big as the search bar's sort and arrow, px (the user's, 2026-12-01). */
-export const closeCircle = (look: SearchBarLook, size: number, compact: boolean) => 0.8 * circleLayout(look, size, compact, 0).disc;
+/** The most a song page's top buttons (Close, Back, Share) are across, px: their circle, glass or outlined (the user's, 2026-12-01). */
+export const SONG_ICON_MAX = 60;
+
+/**
+ * On phones, either way up, they're 44 px across: iOS's own bar buttons (its Liquid Glass back and share buttons), and
+ * the least a fingertip needs (the user's, 2026-12-02; they were 46, the app's Close as measured on its screenshot).
+ */
+export const SONG_ICON_PHONE = 44;
+
+/**
+ * The song page's Close (and Back and Share) with Tune → Icons' Liquid Glass: a circle 80% as big as the search bar's
+ * sort and arrow, px (the user's, 2026-12-01), at most SONG_ICON_MAX; on a phone (`compact`, or a window as short as one
+ * held sideways: `short`) SONG_ICON_PHONE.
+ */
+export const closeCircle = (look: SearchBarLook, size: number, compact: boolean, short = false) =>
+  compact || short ? SONG_ICON_PHONE : Math.min(SONG_ICON_MAX, 0.8 * circleLayout(look, size, compact, 0).disc);
+
+/**
+ * The song page's top buttons' box drawn as outlines (Tune → Icons off), px: the sort and arrow's (barIcon), their ring
+ * (13/16 of the box, as Phosphor draws it) at most SONG_ICON_MAX across; on a phone the ring SONG_ICON_PHONE.
+ */
+export const songIconBox = (size: number, phone = false) => (phone ? (SONG_ICON_PHONE * 16) / 13 : Math.min(barIcon(size), (SONG_ICON_MAX * 16) / 13));
 
 /** Whether the point (`x`, `y`) is on a capsule filling `box` (its ends round, their radius half its height). */
 export function onCapsule(box: { left: number; top: number; width: number; height: number }, x: number, y: number) {
@@ -207,11 +238,11 @@ export function onCapsule(box: { left: number; top: number; width: number; heigh
 export function barChromeOf(look: SearchBarLook, compact: boolean, circles = false) {
   const c = COMPACT_BAR;
   if (circles) {
-    const line = Math.max(look.icon, LINE);
+    const line = Math.max(BAR_ICON, LINE);
     const k = 2 * (1 + CIRCLE_GAP);
     return compact ? { em: k * line, px: 2 * look.phoneGap + k * 2 * c.padX } : { em: 2 * look.gap + k * (line + 2 * look.padY), px: 0 };
   }
-  const icons = 2 * look.icon;
+  const icons = 2 * BAR_ICON;
   return compact ? { em: icons, px: 2 * (c.padX + look.phoneGap) } : { em: 2 * (look.padX + look.gap) + icons, px: 0 };
 }
 

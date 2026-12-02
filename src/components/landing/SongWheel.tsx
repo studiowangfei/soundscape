@@ -9,7 +9,7 @@ import { SearchBar, SearchBarGlass } from "./SearchBar";
 import { wheelKeyOpens, wheelOwnsKeys, type SearchBarLook } from "./settings";
 import type { SortKey } from "./sort";
 import type { WheelLayout } from "./useWheelLayout";
-import { focusGap, rowFit, rowLook, travelling, wheelAction, wrap, type WheelSettings } from "./wheel";
+import { focusGap, rowFit, rowLook, SideSwipe, sideClaim, travelling, wheelAction, wrap, type WheelSettings } from "./wheel";
 import { CjkMedium } from "../CjkMedium";
 
 type Props = {
@@ -140,11 +140,24 @@ export function SongWheel({ titles, index, settings, onFocus, onAim, onArrive, o
   };
 
   // Scrolling anywhere on the page turns the wheel (except over the Tune panel, which scrolls itself); the arrow keys
-  // drive it whenever nothing else has focus (↑ / ↓ turn it, → and Enter open the song in the middle).
+  // drive it whenever nothing else has focus (↑ / ↓ turn it, → and Enter open the song in the middle). A sideways swipe
+  // is the page's too: to the left it opens the song in the middle (SideSwipe), as → does. Every wheel event but a
+  // pinch is kept from the browser, a still one too (sideClaim), so none of its back and forward swipes gets a gesture
+  // (they went to whichever song page was next in the history).
   useEffect(() => {
+    const swipe = new SideSwipe(1);
     const onWheel = (e: WheelEvent) => {
       const ui = e.target instanceof Element ? e.target.closest("[data-backdrop-ui]") : null;
       if (ui && ui !== rootRef.current) return;
+      const claim = sideClaim(e);
+      if (claim) {
+        e.preventDefault();
+        if (claim === "swipe" && swipe.wheel({ deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode, ctrlKey: e.ctrlKey, wheelDeltaX: (e as WheelEvent & { wheelDeltaX?: number }).wheelDeltaX }, e.timeStamp)) {
+          byHand();
+          callbacks.current.onOpen(motion.current!.chosen(), false);
+        }
+        return;
+      }
       const action = wheelAction(e);
       if (action === "ignore") return;
       e.preventDefault();

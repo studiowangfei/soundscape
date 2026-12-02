@@ -11,8 +11,8 @@ export type WheelLayout = ReturnType<typeof useWheelLayout>;
 /**
  * The landing wheel's measurements for this window: the window itself, the titles' widths at 100 px in the serif
  * typeface (measured again on resizing, once the faces have loaded, and when the serif is switched: `fontKey`), and from
- * them the wheel's geometry (wheelGeometry). Its centre text size sizes every icon on the site (iconBox), so the song
- * pages use this too; it's set for the bar with its icons in it, whatever Tune → Icons draws (the circles' wider bar only
+ * them the wheel's geometry (wheelGeometry). Its centre text size sizes every icon on the site (barIcon, iconBox), so
+ * the song pages use this too; it's set for the bar with its icons in it, whatever Tune → Icons draws (the circles' wider bar only
  * takes room from the longest titles). `ready` once measured in the loaded face.
  */
 export function useWheelLayout(titles: string[], fontKey: string | undefined, settings: WheelSettings, look: SearchBarLook) {

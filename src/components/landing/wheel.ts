@@ -3,6 +3,8 @@
  * looks at a given offset from the centre (on a drum, like the iOS inline picker), the loop, and how a release
  * settles. Positions and offsets are in rows; velocities in rows per second.
  */
+import { SidewaysWheel } from "../cards/switch";
+
 /** Tunable in the landing Tune panel's Wheel group (params.ts WHEEL_PARAMS uses the same keys). */
 export type WheelSettings = {
   /** Drum diameter, as a multiple of the window height. */
@@ -187,4 +189,35 @@ export function wheelAction(e: { deltaMode: number; deltaY: number; ctrlKey: boo
   if (w && Math.abs(w + 3 * e.deltaY) <= 2) return "scroll";
   if (w && w % 120 === 0) return "notch";
   return Math.abs(e.deltaY) < 50 ? "scroll" : "notch";
+}
+
+/**
+ * What a sideways swipe claims of a wheel event: "swipe", one mostly across (a trackpad's, or a mouse's sideways wheel);
+ * "still", one that hasn't moved (a trackpad gesture's first can be), none of the page's but kept from the browser
+ * all the same: in Chrome a gesture whose first event goes uncancelled can't be cancelled after, so its back or
+ * forward swipe would have it. A pinch (Ctrl) is the browser's zoom. null: up or down, the page's own.
+ */
+export function sideClaim(e: { deltaX: number; deltaY: number; ctrlKey: boolean }): "swipe" | "still" | null {
+  if (e.ctrlKey) return null;
+  if (e.deltaX === 0 && e.deltaY === 0) return "still";
+  return Math.abs(e.deltaX) > Math.abs(e.deltaY) ? "swipe" : null;
+}
+
+/**
+ * A two-finger sideways swipe that goes somewhere, the page's own, not the browser's back and forward (which went to
+ * whichever song page was next in the history: the user's, 2026-12-02): `dir` 1 the fingers going left (as Forward
+ * goes on: on the landing page, into the song in the middle), -1 going right (as Back: from a song page back to the
+ * wheel). It goes once it has gone as far as an open card's swipe must (cards/switch.ts), once a swipe; the other way,
+ * nothing.
+ */
+export class SideSwipe {
+  private sideways = new SidewaysWheel();
+  constructor(private dir: -1 | 1) {}
+
+  /** A sideways wheel event (sideClaim "swipe") at `now` ms: true to go. */
+  wheel(e: { deltaX: number; deltaY: number; deltaMode: number; ctrlKey: boolean; wheelDeltaX?: number }, now: number): boolean {
+    const notch = wheelAction({ deltaMode: e.deltaMode, deltaY: e.deltaX, ctrlKey: e.ctrlKey, wheelDeltaY: e.wheelDeltaX }) === "notch";
+    const out = this.sideways.wheel(e.deltaX, notch, now, 0, (d) => d === this.dir);
+    return !!out && "go" in out;
+  }
 }
