@@ -29,7 +29,8 @@
      80 held sideways, 64 on desktops and tablets. */
   --page-x: 1.25rem;
   /* The top right corner's inset (icon.tsx TOP_RIGHT: the song page's close button): 20px, or clear of a phone's notch
-     and rounded corner. */
+     and rounded corner. On phones held upright the song page sets it so the button's circle is the page's margin in,
+     as the title is (SongView.tsx). */
   --corner-top: max(1.25rem, calc(env(safe-area-inset-top) + 0.5rem));
   --corner-right: max(1.25rem, calc(env(safe-area-inset-right) + 0.5rem));
   /* How far short of the close button's ring a song's name stops (px-beside-close). */
@@ -98,8 +99,11 @@ body {
   font-family: var(--font-cjk), -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
 }
 
-/* On a song page a finger drag wipes the fog: no pull to refresh or rubber-band bounce taking it instead. */
+/* On a song page a finger drag wipes the fog: no pull to refresh or rubber-band bounce taking it instead. And on every
+   page no back or forward swipe of the browser's: on the landing page a sideways swipe is the wheel's (to the left it
+   opens the song in the middle: SongWheel); the browser's went to whichever song page was next in the history. */
 html:has([data-song-page]) { overscroll-behavior: none; }
+html { overscroll-behavior-x: none; }
 
 @keyframes ring {
   from { transform: scale(1); opacity: 0.55; }
@@ -279,10 +283,11 @@ html:has([data-song-page]) { overscroll-behavior: none; }
 }
 
 /* Cards rise into place on load (one after another via --rise-delay), from partly below the window's bottom edge (the
-   row clips them there): solid by 40% of the way, so most of the rise is seen. Not "forwards": once done, hover owns
-   transform. */
+   row clips them there), --rise-from below (56px; with the player under the row, only the gap above it, so a card
+   never rises from behind the player: SongView): solid by 40% of the way, so most of the rise is seen. Not "forwards":
+   once done, hover owns transform. */
 @keyframes glass-rise {
-  from { opacity: 0; transform: translateY(56px); }
+  from { opacity: 0; transform: translateY(var(--rise-from, 56px)); }
   40% { opacity: 1; }
 }
 .glass-rise { animation: glass-rise 900ms cubic-bezier(0.22, 0.75, 0.25, 1) var(--rise-delay, 0ms) backwards; }
