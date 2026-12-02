@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
 import type { Neighbours, SongLink } from "@/content/neighbours";
-import { GlassEdge, useGlass } from "../glass/Glass";
-import { PLAYER_HEIGHT, PLAYER_INSET } from "../glass/settings";
+import { GlassEdge, useGlass, useGlassSettings } from "../glass/Glass";
+import { glassLook, PLAYER_HEIGHT, PLAYER_INSET } from "../glass/settings";
 import { ListenOn } from "./ListenOn";
 import { PlayerCover } from "./PlayerCover";
 import type { StreamLinks } from "./stream-links";
@@ -20,20 +20,41 @@ import { clock } from "./youtube";
  * landing wheel's order. Without a preview the bar stays, its play button disabled. It plays through the site's
  * soundtrack (Soundtrack.tsx), so music on from the landing page plays on here without a break, and on into the
  * previous or next song.
+ *
+ * `row` (Tune → Song page → Player): in one row instead, as the Figma has it (625:9187; the user's, 2026-12-02), where
+ * there's room for it (640px wide and up; phones keep the bar): 608×48, its ends round, the 32px cover (corners 6) 16px
+ * in, then previous / play / next 16px apart, the position bar 24px on filling the room up to the links, as before 16px
+ * from its times, and the links 16px on, 8px from the end; all of it centred on the bar's middle (the Figma had the
+ * controls and the position bar 2px lower, as in the bar; the user saw them sit low, 2026-12-02).
  */
-export function PreviewBar({ cover, coverDrift, preview, nav, links, onSkip }: { cover: string; coverDrift: number; preview?: { url: string; link: string }; nav?: Neighbours | null; links?: StreamLinks; onSkip?: (href: string, to: SongLink, dir: 1 | -1) => void }) {
+export function PreviewBar({ cover, coverDrift, preview, nav, links, onSkip, row: rowAsked = false }: { cover: string; coverDrift: number; preview?: { url: string; link: string }; nav?: Neighbours | null; links?: StreamLinks; onSkip?: (href: string, to: SongLink, dir: 1 | -1) => void; row?: boolean }) {
   const track = useSoundtrack();
-  const { attach, style, filter, look } = useGlass("player");
+  const roomy = useSyncExternalStore(onRoomChange, hasRoom, () => false);
+  const row = rowAsked && roomy;
+  // The one-row bar's glass: the player's, its ends round, the lens's bend no wider than half its height.
+  const settings = useGlassSettings();
+  const rowLook = useMemo(() => {
+    if (!row) return undefined;
+    const base = glassLook("player", settings);
+    const bezel = Math.min(base.bezel, ROW_HEIGHT / 2);
+    return { ...base, radius: ROW_HEIGHT / 2, bezel, refraction: base.bezel ? (base.refraction * bezel) / base.bezel : 0 };
+  }, [row, settings]);
+  const { attach, style, filter, look } = useGlass("player", { look: rowLook });
 
   const { follow } = track;
   useEffect(() => follow(preview?.url ?? null), [preview?.url, follow]);
   const mine = !!preview && track.src === preview.url;
 
-  // The cover's corners follow the bar's: its radius is the bar's less the inset, so the gap stays even round the bend.
-  const art = <PlayerCover own={cover} drift={coverDrift} radius={look.radius - PLAYER_INSET} />;
+  // The cover's corners follow the bar's: its radius is the bar's less the inset, so the gap stays even round the bend
+  // (in one row, the Figma's 6).
+  const art = row ? <PlayerCover own={cover} drift={coverDrift} radius={6} box={32} /> : <PlayerCover own={cover} drift={coverDrift} radius={look.radius - PLAYER_INSET} />;
 
   return (
-    <div ref={attach} style={{ ...style, height: PLAYER_HEIGHT, paddingLeft: PLAYER_INSET }} className="glass relative flex w-full max-w-[499px] items-center justify-between gap-2 overflow-hidden pr-4 min-[400px]:gap-4">
+    <div
+      ref={attach}
+      style={{ ...style, height: row ? ROW_HEIGHT : PLAYER_HEIGHT, paddingLeft: row ? 16 : PLAYER_INSET }}
+      className={`glass relative flex w-full items-center overflow-hidden ${row ? "max-w-[608px] gap-4 pr-2" : "max-w-[499px] justify-between gap-2 pr-4 min-[400px]:gap-4"}`}
+    >
       {filter}
       {preview ? (
         <a href={preview.link} target="_blank" rel="noopener noreferrer" title="Open in Apple Music" className="relative shrink-0">
@@ -45,13 +66,13 @@ export function PreviewBar({ cover, coverDrift, preview, nav, links, onSkip }: {
       {/* The controls and the position bar fill the cover's height, less 4px at the top, so they sit as far in from the
           bar's bottom as it does and 4px further from its top: the icons' and the scrubber's own boxes (their hover
           circles, the touch target) overflow their rows, centred, without moving them. */}
-      <div className="relative mt-[4px] flex h-[44px] w-[240px] min-w-0 flex-col items-center justify-between">
-        <div className="flex h-5 items-center gap-3 min-[400px]:gap-6">
+      <div className={`relative flex min-w-0 items-center ${row ? "h-full flex-1 gap-6" : "mt-[4px] h-[44px] w-[240px] flex-col justify-between"}`}>
+        <div className={`flex h-5 items-center ${row ? "shrink-0 gap-4" : "gap-3 min-[400px]:gap-6"}`}>
           {nav && <SkipLink to={nav.prev} next={false} onSkip={onSkip} />}
           <PlayButton playing={track.on && mine} onClick={track.toggle} disabled={!preview} />
           {nav && <SkipLink to={nav.next} next onSkip={onSkip} />}
         </div>
-        <div className="flex h-3 w-full min-w-0 items-center justify-center">
+        <div className={`flex h-3 min-w-0 items-center ${row ? "flex-1" : "w-full justify-center"}`}>
           {preview ? (
             <Scrubber value={mine ? track.time : 0} max={mine ? track.duration : 30} onSeek={track.seek} knobOnDrag />
           ) : (
@@ -59,11 +80,23 @@ export function PreviewBar({ cover, coverDrift, preview, nav, links, onSkip }: {
           )}
         </div>
       </div>
-      {/* Pulled in by the 4px each mark has round it in its target, so the last one meets the padding. */}
-      {links && <ListenOn links={links} className="relative -mr-1 shrink-0" />}
+      {/* Pulled in by the 4px each mark has round it in its target, so the last one meets the padding (in one row, its
+          target 8px from the end). */}
+      {links && <ListenOn links={links} className={`relative shrink-0 ${row ? "" : "-mr-1"}`} />}
       <GlassEdge look={look} />
     </div>
   );
+}
+
+/** The one-row player's height, px (the Figma's 625:9187). */
+const ROW_HEIGHT = 48;
+/** Room for the one-row player: 640px wide and up, as the page's own wider layouts (phones keep the bar). */
+const ROOM = "(min-width: 640px)";
+const hasRoom = () => matchMedia(ROOM).matches;
+function onRoomChange(change: () => void) {
+  const m = matchMedia(ROOM);
+  m.addEventListener("change", change);
+  return () => m.removeEventListener("change", change);
 }
 
 /**

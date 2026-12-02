@@ -17,9 +17,9 @@ const never = () => () => {};
  * halfway through. Before the backdrop has a song on screen (a page opened afresh), the page's own cover, `own`.
  *
  * The same files as the backdrop loads (coverAt), so the page downloads each cover once; the screen's size is known
- * only in the browser, so the server leaves the box empty.
+ * only in the browser, so the server leaves the box empty. `box`: how big it's drawn, px (48; 32 in the one-row player).
  */
-export function PlayerCover({ own, drift, radius }: { own: string; drift: number; radius: number }) {
+export function PlayerCover({ own, drift, radius, box = 48 }: { own: string; drift: number; radius: number; box?: number }) {
   const size = useSyncExternalStore(never, coverSize, () => null);
   const { cover, turn, handover } = useScreenCover();
   const fromRef = useRef<HTMLImageElement>(null);
@@ -72,7 +72,7 @@ export function PlayerCover({ own, drift, radius }: { own: string; drift: number
   const showing = turn ? [turn.from, cover!] : [cover ?? own];
   return (
     // Clipped to the bar's curve, its moving covers too (isolate: Safari clips them only then).
-    <span data-player-cover className="relative isolate block size-12 overflow-hidden" style={{ borderRadius: radius }}>
+    <span data-player-cover className="relative isolate block overflow-hidden" style={{ width: box, height: box, borderRadius: radius }}>
       {size &&
         showing.map((url, i) => {
           const coming = !!turn && i === 1;
