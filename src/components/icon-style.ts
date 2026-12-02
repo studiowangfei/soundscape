@@ -22,7 +22,9 @@ export const glassIconsToSave = (on: boolean) => (on ? "glass" : "outline");
  * the button. Measured on the app's screenshot (snapshots/iOS 27 glass build): its 46 pt button's xmark spans 0.29 of
  * it, stroked 0.04 of it with round ends; the others are drawn to the same weight and about the same size, as SF Symbols
  * draws arrow.right and line.3.horizontal.decrease a little wider than xmark. The play triangle is filled, its corners
- * rounded, a touch right of the middle so it looks centred.
+ * rounded, a touch right of the middle so it looks centred. Back and Share (the song page's top, song-top.ts) are iOS's
+ * chevron.left and square.and.arrow.up: the chevron a little taller than xmark, a touch left of the middle; the tray's
+ * corners rounded, the arrow rising out of its open top, the two together taller than xmark, as on the Figma's buttons.
  */
 export const GLYPH_BOX = 48;
 export const GLYPH_STROKE = 1.9;
@@ -31,6 +33,8 @@ export const GLYPHS = {
   arrow: "M16 24H32M25.5 17.5L32 24L25.5 30.5",
   sort: "M15.5 18.5H32.5M18.5 24H29.5M21.5 29.5H26.5",
   play: "M20.5 17V31L32 24Z",
+  back: "M27.5 16.5L20 24L27.5 31.5",
+  share: "M20.5 21.5L19 21.5Q17 21.5 17 23.5L17 32Q17 34 19 34L29 34Q31 34 31 32L31 23.5Q31 21.5 29 21.5L27.5 21.5M24 13.5L24 27M20.5 17L24 13.5L27.5 17",
 } as const;
 export type Glyph = keyof typeof GLYPHS;
 /** The play triangle's corners are rounded by stroking it this wide in its own colour. */
@@ -45,6 +49,19 @@ export const GLYPH_REFERENCE = 46;
  * it), but never more than 1.5× the button.
  */
 export const glyphSize = (disc: number) => Math.max(disc, Math.min(GLYPH_REFERENCE, disc * 1.5));
+
+/**
+ * The part of the glyphs' box to show in an svg `frame` px across, the glyph drawn as for a box `size` px (glyphSize):
+ * the whole box when the frame holds it; for a glyph drawn bigger than its button (a phone's 44 px circle's, at 46), the
+ * box cropped round its middle to the button, so the svg is no bigger than the circle (what a page inspector shows) and
+ * the glyph no smaller. The glyphs stay well inside (GLYPHS keep at least 12 of 48 clear on every side, strokes and all).
+ */
+export function glyphViewBox(size: number, frame: number): string {
+  if (!(size > 0)) return `0 0 ${GLYPH_BOX} ${GLYPH_BOX}`; // its button not measured yet: drawn at nothing
+  const shown = (GLYPH_BOX * Math.min(frame, size)) / size;
+  const at = (GLYPH_BOX - shown) / 2;
+  return `${+at.toFixed(4)} ${+at.toFixed(4)} ${+shown.toFixed(4)} ${+shown.toFixed(4)}`;
+}
 
 /**
  * The search bar's icons with Liquid Glass (Tune → Icons): in the bar, as iOS draws a search field's (white glyphs straight

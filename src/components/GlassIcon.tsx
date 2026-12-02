@@ -6,7 +6,7 @@ import { GlassEdge, useGlass, useGlassSettingsOrSaved } from "./glass/Glass";
 import { fallbackFilter, fillColor, glassLook } from "./glass/settings";
 import type { Params } from "./backdrops/params";
 import { onCapsule } from "./landing/settings";
-import { BAR_GLASS_PARAMS, BAR_GLASS_STORE, BAR_PARAMS, barGlassLook, barGlassSettings, barGlyphSize, GLASS_ICONS_PARAM, GLYPH_BOX, GLYPH_STROKE, GLYPHS, glassIconsToSave, glyphSize, iconBarToSave, ICON_BAR_STORE, ICON_STORE, PLAY_ROUNDING, readGlassIcons, readIconBar, type Glyph } from "./icon-style";
+import { BAR_GLASS_PARAMS, BAR_GLASS_STORE, BAR_PARAMS, barGlassLook, barGlassSettings, barGlyphSize, GLASS_ICONS_PARAM, GLYPH_STROKE, GLYPHS, glassIconsToSave, glyphSize, glyphViewBox, iconBarToSave, ICON_BAR_STORE, ICON_STORE, PLAY_ROUNDING, readGlassIcons, readIconBar, type Glyph } from "./icon-style";
 
 // Tune → Icons, shared by every page and every icon that has the two styles (icon-style.ts): kept here once read, so a
 // switch reaches all of them at once.
@@ -124,10 +124,14 @@ export function useIconsTune(): { glass: boolean; section: TuneSection } {
   };
 }
 
-/** A glyph (icon-style.ts GLYPHS) in its box, `size` px, centred, in the text colour. */
-export function GlyphSvg({ glyph, size }: { glyph: Glyph; size: number }) {
+/**
+ * A glyph (icon-style.ts GLYPHS) in its box, `size` px, centred, in the text colour; in an svg `frame` px across if
+ * that's smaller (its button's circle: glyphViewBox), the glyph drawn the same.
+ */
+export function GlyphSvg({ glyph, size, frame = size }: { glyph: Glyph; size: number; frame?: number }) {
+  const shown = Math.min(frame, size);
   return (
-    <svg viewBox={`0 0 ${GLYPH_BOX} ${GLYPH_BOX}`} className="absolute top-1/2 left-1/2" style={{ width: size, height: size, translate: "-50% -50%" }} aria-hidden>
+    <svg viewBox={glyphViewBox(size, shown)} className="absolute top-1/2 left-1/2" style={{ width: shown, height: shown, translate: "-50% -50%" }} aria-hidden>
       {glyph === "play" ? (
         <path d={GLYPHS.play} fill="currentColor" stroke="currentColor" strokeWidth={PLAY_ROUNDING} strokeLinejoin="round" />
       ) : (

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { onClaim, onGiveBack } from "./gesture";
-import { wheelAction } from "./landing/wheel";
+import { SideSwipe, sideClaim, wheelAction } from "./landing/wheel";
 import { keyClose, keyTurn, touchTurn, WheelTurn, type PageDir } from "./paging";
 
 // For the whole visit, not per page: a trackpad swipe's momentum runs on into the next song's page.
@@ -101,6 +101,40 @@ export function useSongTurn(onTurn: (dir: PageDir) => void) {
     };
   }, []);
 }
+
+/**
+ * A two-finger swipe to the right on a song page: back to the wheel, as Close (`onBack`), so the wheel is a new page in
+ * the history with nothing ahead of it (the browser's Back swipe had left the song ahead of it, and its Forward swipe
+ * on the wheel then went there, not to the song in the middle: the user's, 2026-12-02). Sideways and still wheel
+ * events are kept from the browser (sideClaim), but over the card row, which scrolls sideways itself (kept from it only
+ * where it can't go further), an open card (it swipes to the next) and the Tune panel.
+ */
+export function useSongSwipeBack(onBack: () => void) {
+  const back = useRef(onBack);
+  useEffect(() => {
+    back.current = onBack;
+  });
+
+  useEffect(() => {
+    const swipe = new SideSwipe(-1);
+    const onWheel = (e: WheelEvent) => {
+      const claim = sideClaim(e);
+      if (!claim || cardOpen() || outOfBounds(e.target)) return;
+      const row = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-card-row]") : null;
+      if (row) {
+        if (claim === "still" || !rowScrolls(row, e.deltaX)) e.preventDefault();
+        return;
+      }
+      e.preventDefault();
+      if (claim === "swipe" && swipe.wheel({ deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode, ctrlKey: e.ctrlKey, wheelDeltaX: (e as WheelEvent & { wheelDeltaX?: number }).wheelDeltaX }, e.timeStamp)) back.current();
+    };
+    window.addEventListener("wheel", onWheel, { passive: false });
+    return () => window.removeEventListener("wheel", onWheel);
+  }, []);
+}
+
+/** Whether the card row can still scroll the way a wheel's `dx` goes. */
+const rowScrolls = (row: HTMLElement, dx: number) => (dx > 0 ? row.scrollLeft + row.clientWidth < row.scrollWidth - 1 : row.scrollLeft > 0);
 
 /** Typing in a text field: the player's slider (a range input) takes the arrows but not Escape. */
 const typingText = (t: EventTarget | null) => typingIn(t) && !(t instanceof HTMLInputElement && t.type === "range");

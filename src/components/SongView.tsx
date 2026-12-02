@@ -14,7 +14,7 @@ import { rowCards } from "./cards/row";
 import { useMobileCard } from "./cards/useMobileCard";
 import { GlassProvider, useGlassTune } from "./glass/Glass";
 import { DRAWING, Hit, ICON_HOVER, TOP_RIGHT } from "./icon";
-import { closeCircle, iconBox, LANDING_FOCUS_KEY, landingScene, searchBarLook, sessionSet, useLandingSettings, wheelSettings } from "./landing/settings";
+import { closeCircle, LANDING_FOCUS_KEY, landingScene, searchBarLook, sessionSet, songIconBox, useLandingSettings, wheelSettings } from "./landing/settings";
 import { landingOrder, visitOrder } from "./landing/sort";
 import { useWheelLayout } from "./landing/useWheelLayout";
 import { ShakeDrops } from "./landing/ShakeDrops";
@@ -23,11 +23,15 @@ import { streamLinks } from "./player/stream-links";
 import { IconVersions } from "./cards/icon-context";
 import type { PageDir } from "./paging";
 import { TUNING } from "./tuning";
-import { useSongClose, useSongTurn } from "./useSongTurn";
+import { useDevBadgeAt } from "./useDevBadgeAt";
+import { useSongClose, useSongSwipeBack, useSongTurn } from "./useSongTurn";
 import { useTurnTune } from "./useTurnTune";
 import { useTypeface } from "./useTypeface";
 import { BarPane, GlyphSvg, useIconsTune } from "./GlassIcon";
-import { glyphSize } from "./icon-style";
+import { glyphSize, type Glyph } from "./icon-style";
+import { songShare, titleInkDrop } from "./song-top";
+import { useSongTop } from "./useSongTop";
+import { useTitleFit } from "./useTitleFit";
 
 /**
  * One song, laid out after the Figma song page: the title, artist and preview player at the top left, and the cards in
@@ -53,14 +57,29 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
   const mobileCard = useMobileCard();
   const playerBelow = mobileCard.player === "below";
   const turnTune = useTurnTune({ cover: true });
-  // Close is drawn as big as the landing page's icons, so it's sized from the landing wheel's text, measured here too.
+  // Tune → Song page: Close in the top right corner (as it was), or Back and Share in the two top corners (song-top.ts).
+  const songTop = useSongTop();
+  const top = songTop.top;
+  // The title between Back and Share (Tune → Song page): at the left on wider screens, or centred (with the player
+  // under it, or under the cards).
+  const flanked = top === "between" || top === "centred" || top === "foot";
+  const centred = top === "centred" || top === "foot";
+  // The player under the cards, at the window's foot, on every screen (Tune → Song page, the Figma's 622:9100).
+  const foot = top === "foot";
+  // There, on phones, set as big as fits it in two lines (useTitleFit).
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useTitleFit(titleRef, flanked ? `${top} ${entry.title}` : null);
+  // Close is drawn as big as the landing page's sort and arrow, so it's sized from the landing wheel's text, measured here too.
   const landing = useLandingSettings().settings;
   const look = searchBarLook(landing.bar);
   const layout = useWheelLayout(titles, typeface.key, wheelSettings(landing.wheel), look);
   // With Tune → Icons' Liquid Glass it's a circle 80% as big as the search bar's sort and arrow, in their glass; its box is
   // then 16/13 of it, as the outline's ring is 13/16 of its box, so the page lines up with it the same way (--corner-box).
-  const disc = layout.ready && iconsTune.glass ? closeCircle(look, layout.geo.centerSize, layout.compact) : null;
-  const box = disc ? disc / DRAWING : layout.ready ? iconBox(look, layout.geo.centerSize) : null;
+  // Glass or outlined, never more than 60px across (SONG_ICON_MAX), and 44 on phones either way up (SONG_ICON_PHONE, as
+  // globals.css's `phone`: narrow, or 500px tall at most), as Back and Share, which take the same sizes.
+  const short = layout.view.h > 0 && layout.view.h <= 500;
+  const disc = layout.ready && iconsTune.glass ? closeCircle(look, layout.geo.centerSize, layout.compact, short) : null;
+  const box = disc ? disc / DRAWING : layout.ready ? songIconBox(layout.geo.centerSize, layout.compact || short) : null;
   const backdrop = { title: entry.title, artist: entry.artist, cover: `/covers/${entry.cover.file}`, coverKind: entry.cover.kind };
   // The backdrop is the site's one window (backdrops/Stage.tsx): this song's pane on it (a new one per style while tuning,
   // so switching styles crossfades).
@@ -117,56 +136,134 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
   useSongTurn(turnTo);
   // Escape, as Close (the landing wheel comes up on this song: LANDING_FOCUS_KEY, set above).
   useSongClose(() => go("/", "landing"));
+  // A two-finger swipe to the right, likewise (the browser's own Back swipe left this song ahead of the wheel).
+  useSongSwipeBack(() => go("/", "landing"));
+  useDevBadgeAt(DEV_BADGE_LEFT_MIDDLE);
   // How far the title and cards drift as they fade out to another song (px; the incoming title's own rise: globals.css
   // page-enter).
   const outShift = out === "song" && outDir ? { translate: `0 ${-outDir * 8}px` } : undefined;
   const fade = "transition-[opacity,translate] duration-[180ms] ease-out";
+  // Share: the system's share sheet where there is one, else the song's address copied, said under the button a moment.
+  const [copied, setCopied] = useState(false);
+  const share = async () => {
+    const data = songShare(entry, location.origin);
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share(data);
+      } catch {
+        // Dismissed; fine.
+      }
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(data.url);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // No clipboard either; nothing to do.
+    }
+  };
+  // The landing search bar arrow's colour and opacity (Tune → Search bar), so the top's buttons and it read as one set of
+  // icons; hidden until the landing wheel has been measured (their size comes from it).
+  const iconStyle = { width: box ?? 0, height: box ?? 0, "--icon": look.iconColor, "--icon-a": look.arrowOpacity } as React.CSSProperties;
+  const iconClass = `${iconsTune.glass ? "" : ICON_HOVER} text-[rgb(var(--icon))] ${box ? "" : "invisible"}`;
+  // Back and Share stand in the two top corners as the title stood (the page's margin in, its top as the title's was:
+  // --head-top), their boxes 3/32 wider than their circles each side.
+  const cornerTop = "calc(var(--head-top) - var(--corner-box, 40px) * 3 / 32)";
+  const cornerSide = (side: "left" | "right") => `calc(max(var(--page-x), env(safe-area-inset-${side})) - var(--corner-box, 40px) * 3 / 32)`;
+  const leave = {
+    href: "/",
+    onClick: () => sessionSet(LANDING_FOCUS_KEY, entry.slug),
+    onNavigate: (e: { preventDefault: () => void }) => {
+      e.preventDefault();
+      go("/", "landing");
+    },
+  };
 
   return (
     // The fingerprints of the cards' icons, for their addresses (cards/Attribution).
     <IconVersions.Provider value={icons}>
     <GlassProvider value={glass.settings}>
-    <main data-song-page className={`flex min-h-dvh w-full flex-col ${held ? "entrance-hold" : ""}`} style={{ "--corner-box": box ? `${box}px` : undefined, "--enter-y": turnedIn < 0 ? "-8px" : undefined } as React.CSSProperties}>
+    {/* On phones held upright the close button's circle (or ring) sits as far in from the right, and down from the top,
+        as the title from the left (the page's margin, --page-x): its box, 3/32 wider than the circle each side, goes out
+        by that much (--corner-right, --corner-top); still clear of a notch or the status bar. The title's caps stay level
+        with the circle's top (the header's phone padding). --head-top: where the title's capitals start, 40px down on
+        desktops and tablets, level with the close button's circle on phones (its corner plus the 3/32 of its box above
+        the circle), which clears the status bar; the Back and Share circles' tops with Tune → Song page's other tops. */}
+    <main data-song-page className={`flex min-h-dvh w-full flex-col [--head-top:2.5rem] phone:[--head-top:calc(var(--corner-top)_+_var(--corner-box,40px)*3/32)] max-sm:[--corner-right:calc(max(var(--page-x),env(safe-area-inset-right))_-_var(--corner-box,40px)*3/32)] max-sm:[--corner-top:max(calc(var(--page-x)_-_var(--corner-box,40px)*3/32),calc(env(safe-area-inset-top)_+_0.5rem))] ${held ? "entrance-hold" : ""}`} style={{ "--corner-box": box ? `${box}px` : undefined, "--enter-y": turnedIn < 0 ? "-8px" : undefined } as React.CSSProperties}>
       {/* Back to all songs: the landing page, its wheel on this song. In the top right corner, and drawn as
-          big as it and the search bar's icons (Phosphor's x-circle, svg/x-circle.svg, its ring 13/16 of its box); with Tune
+          big as the search bar's sort and arrow (barIcon; Phosphor's x-circle, svg/x-circle.svg, its ring 13/16 of its box); with Tune
           → Icons a circle of the search bar's glass (Tune → Search bar glass) 80% as big as its sort and arrow, and lit, swelling
           under a press, as they are (globals.css .glass-disc). */}
-      <Link
-        href="/"
-        onClick={() => sessionSet(LANDING_FOCUS_KEY, entry.slug)}
-        onNavigate={(e) => {
-          e.preventDefault();
-          go("/", "landing");
-        }}
-        aria-label="Close, back to song wheel"
-        title="Back to song wheel"
-        className={`${TOP_RIGHT} ${iconsTune.glass ? "" : ICON_HOVER} text-[rgb(var(--icon))] ${box ? "" : "invisible"}`}
-        // The landing search bar arrow's colour and opacity (Tune → Search bar), so the two read as one set of icons.
-        style={{ width: box ?? 0, height: box ?? 0, "--icon": look.iconColor, "--icon-a": look.arrowOpacity } as React.CSSProperties}
-      >
-        {box && <Hit size={box} />}
-        {disc ? (
-          <BarPane height={disc} disc className="absolute top-1/2 left-1/2" style={{ width: disc, height: disc, translate: "-50% -50%" }}>
-            <GlyphSvg glyph="close" size={glyphSize(disc)} />
-          </BarPane>
-        ) : (
-          <svg viewBox="0 0 256 256" className="size-full" fill="currentColor" aria-hidden>
-            <path d="M165.66,101.66,139.31,128l26.35,26.34a8,8,0,0,1-11.32,11.32L128,139.31l-26.34,26.35a8,8,0,0,1-11.32-11.32L116.69,128,90.34,101.66a8,8,0,0,1,11.32-11.32L128,116.69l26.34-26.35a8,8,0,0,1,11.32,11.32ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z" />
-          </svg>
-        )}
-      </Link>
+      {top === "close" ? (
+        <Link {...leave} aria-label="Close, back to song wheel" title="Back to song wheel" className={`${TOP_RIGHT} ${iconClass}`} style={iconStyle}>
+          {box && <Hit size={box} />}
+          {disc ? (
+            <CornerIcon glyph="close" disc={disc} box={box ?? 0} />
+          ) : (
+            <svg viewBox="0 0 256 256" className="size-full" fill="currentColor" aria-hidden>
+              <path d="M165.66,101.66,139.31,128l26.35,26.34a8,8,0,0,1-11.32,11.32L128,139.31l-26.34,26.35a8,8,0,0,1-11.32-11.32L116.69,128,90.34,101.66a8,8,0,0,1,11.32-11.32L128,116.69l26.34-26.35a8,8,0,0,1,11.32,11.32ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z" />
+            </svg>
+          )}
+        </Link>
+      ) : (
+        <>
+          {/* The Figma's options (Tune → Song page): Back, the same way back as Close, in the top left corner, and
+              Share in the top right, drawn as Close is (iOS's chevron.left and square.and.arrow.up). */}
+          <Link {...leave} aria-label="Back to song wheel" title="Back to song wheel" className={`fixed z-30 grid place-items-center ${iconClass}`} style={{ ...iconStyle, top: cornerTop, left: cornerSide("left") }}>
+            {box && <Hit size={box} />}
+            <CornerIcon glyph="back" disc={disc} box={box ?? 0} />
+          </Link>
+          <button type="button" onClick={share} aria-label="Share this song" title="Share" className={`fixed z-30 grid cursor-pointer place-items-center ${iconClass}`} style={{ ...iconStyle, top: cornerTop, right: cornerSide("right") }}>
+            {box && <Hit size={box} />}
+            <CornerIcon glyph="share" disc={disc} box={box ?? 0} />
+            <span aria-live="polite" className={`pointer-events-none absolute top-full right-[9.375%] mt-1.5 text-[13px] whitespace-nowrap text-white/80 transition-opacity ${copied ? "" : "opacity-0"}`}>
+              {copied ? "Link copied" : ""}
+            </span>
+          </button>
+        </>
+      )}
       {/* The title and artist at the top left of the window on every screen (on phones as the Figma's mobile frame has
-          them, 20px in from the left). The title runs as wide as there's room for, on one line where it fits: on the
-          right it stops short of the close button's circle (px-beside-close, which keeps clear of a notch too). Its box
-          starts at its capitals (text-box trim), so the gap above the letters is the padding's 40px on desktops and
-          tablets (the line height had put them 6-8px lower); on phones they come level with the top of the close button's
-          circle (its corner, plus the 3/32 of its box above the circle), which clears the status bar. */}
-      <header style={outShift} className={`${fade} ${out ? "opacity-0" : ""} px-beside-close pt-10 phone:pt-[calc(var(--corner-top)_+_var(--corner-box,40px)*3/32)]`}>
+          them, 20px in from the left). With Close (as it was) the title runs as wide as there's room for, on one line
+          where it fits: on the right it stops short of the close button's circle (px-beside-close, which keeps clear of a
+          notch too). Its box starts at its capitals (text-box trim), so the gap above the letters is --head-top (the
+          line height had put them 6-8px lower). With Back and Share, as the Figma's options have them (611:5726,
+          612:6125): the title and artist under the buttons, the title's line box (the font's own line height, untrimmed)
+          20px below them; or between them: on phones smaller (25px and 16px) and centred, the title's line box 0.56 of
+          its size above the buttons' middle (so its capitals are about level with their middle), the artist 8px under
+          it, a long title breaking onto a second line, balanced; on wider screens (the user's, 2026-12-01) at 40 and
+          24px, at the left, the close button's gap right of Back, the title's capitals level with the top of its circle
+          (--head-top, trimmed as with Close), then lower by as much as its tallest letters stand above the capitals
+          (titleInkDrop: the ascenders, or Chinese characters), so their tops are level with it, and 8px more (the
+          user's, 2026-12-01); the player at the page's margin under Back. Or (the 4th top, the user's, 2026-12-02)
+          centred, at 40 and 24px (25 and 16 on phones), the title as high as beside Back (its tallest letters 0.2 em,
+          8px at 40, below the circles' tops) on every screen, the player centred under it. Either way the lines stop
+          that gap short of the buttons. On phones, a title that would wrap past two lines there is set smaller until it
+          fits in two, down to 18px (useTitleFit, the user's, 2026-12-02). */}
+      <header
+        style={flanked ? { ...outShift, paddingLeft: `calc(max(var(--page-x), env(safe-area-inset-left)) + var(--corner-box, 40px) * 13 / 16 + var(--close-gap))`, paddingRight: `calc(max(var(--page-x), env(safe-area-inset-right)) + var(--corner-box, 40px) * 13 / 16 + var(--close-gap))` } : outShift}
+        className={`${fade} ${out ? "opacity-0" : ""} ${top === "close" ? "px-beside-close pt-(--head-top)" : top === "below" ? "px-page" : centred ? "text-center" : "phone:text-center"}`}
+      >
         <Entrance>
-          <h1 className="font-serif text-[48px] leading-[1.24] font-medium [text-box:trim-start_cap_alphabetic] text-white phone:text-[36px]">{entry.title}</h1>
+          {top === "between" ? (
+            <h1 style={{ "--ink-drop": `${titleInkDrop(entry.title)}em` } as React.CSSProperties} ref={titleRef} className={`mt-[calc(var(--head-top)_+_var(--ink-drop)_+_8px)] font-serif text-[40px] leading-[1.24] font-medium [text-box:trim-start_cap_alphabetic] text-white phone:mt-[calc(var(--head-top)_+_var(--corner-box,40px)*13/32_-_0.56em)] phone:text-[length:var(--title-fit,25px)] phone:text-balance phone:[text-box:normal]`}>
+              {entry.title}
+            </h1>
+          ) : centred ? (
+            <h1 style={{ "--ink-drop": `${titleInkDrop(entry.title)}em` } as React.CSSProperties} ref={titleRef} className="mt-[calc(var(--head-top)_+_var(--ink-drop)_+_0.2em)] font-serif text-[40px] leading-[1.24] font-medium text-balance [text-box:trim-start_cap_alphabetic] text-white phone:text-[length:var(--title-fit,25px)]">
+              {entry.title}
+            </h1>
+          ) : (
+            <h1
+              className={`font-serif text-[48px] leading-[1.24] font-medium text-white phone:text-[36px] ${top === "close" ? "[text-box:trim-start_cap_alphabetic]" : ""}`}
+              style={top === "below" ? { marginTop: "calc(var(--head-top) + var(--corner-box, 40px) * 13 / 16 + 20px)" } : undefined}
+            >
+              {entry.title}
+            </h1>
+          )}
         </Entrance>
         {/* Set for the visible gap: 15px from the title's descenders to the artist (13.5 on phones, where it's 21px). */}
-        <Entrance as="p" className="mt-1 text-[24px] text-white phone:text-[21px]">
+        <Entrance as="p" className={flanked ? "mt-2 text-[24px] leading-normal text-white phone:text-[16px]" : "mt-1 text-[24px] text-white phone:text-[21px]"}>
           {entry.artist}
         </Entrance>
       </header>
@@ -177,14 +274,17 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
           at their own gap (13px, CardGrid) above them, or below them (Tune → Cards: Player on phones), the window's foot
           then under the player. One player either way: elsewhere its group is see-through to the page's layout
           (contents), and the order puts it under the header and the cards at the foot; on phones the group is one column,
-          after the space, held at the foot, its order putting the player above the cards or below. */}
-      <div className="contents phone:sticky phone:bottom-0 phone:order-2 phone:flex phone:flex-col">
+          after the space, held at the foot, its order putting the player above the cards or below. With the player under
+          the cards (Tune → Song page, the Figma's 622:9100) it's that column on every screen: on wider ones 20px under
+          the cards and 24px above the window's bottom (the user's, 2026-12-02; the Figma had 16), centred. */}
+      <div className={foot ? "sticky bottom-0 order-3 flex flex-col phone:order-2" : "contents phone:sticky phone:bottom-0 phone:order-2 phone:flex phone:flex-col"}>
         {/* The player stays put from song to song (no entrance coming from another song's page); its cover changes with
             the backdrop (PlayerCover). A finger wipes the fog behind it only after holding still (data-wipe-hold:
             backdrops/variants.tsx), as it's mostly controls. */}
-        <div data-wipe-hold className={`${fade} ${out === "landing" ? "opacity-0" : ""} order-1 mt-[45px] px-page phone:mt-0 ${playerBelow ? "phone:order-4 phone:pb-[max(13px,env(safe-area-inset-bottom))]" : ""}`}>
-          <Entrance stayFrom="song">
-            <PreviewBar cover={backdrop.cover} coverDrift={turnTune.coverDrift} preview={entry.preview} nav={nav} links={streamLinks(entry)} onSkip={(href, to, dir) => go(href, "song", to, { dir })} />
+        <div data-wipe-hold className={`${fade} ${out === "landing" ? "opacity-0" : ""} px-page ${foot ? "order-4 pb-[max(24px,env(safe-area-inset-bottom))] phone:pb-[max(13px,env(safe-area-inset-bottom))]" : `order-1 mt-[45px] phone:mt-0 ${playerBelow ? "phone:order-4 phone:pb-[max(13px,env(safe-area-inset-bottom))]" : ""}`}`}>
+          {/* With a centred title (Tune → Song page: title between, centred; or at the left, on phones), centred too. */}
+          <Entrance stayFrom="song" className={centred ? "flex justify-center" : top === "between" ? "phone:flex phone:justify-center" : ""}>
+            <PreviewBar cover={backdrop.cover} coverDrift={turnTune.coverDrift} preview={entry.preview} nav={nav} links={streamLinks(entry)} onSkip={(href, to, dir) => go(href, "song", to, { dir })} row={songTop.player === "row"} />
           </Entrance>
         </div>
         <CardGrid
@@ -192,8 +292,10 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
           mobile={mobileCard.variant}
           style={outShift}
           // On phones the row ends the cards' own gap (13px) above the window's bottom, clear of the home indicator, or
-          // above the player under them.
-          className={`${fade} ${out === "landing" ? "translate-y-1.5" : ""} ${out ? "opacity-0" : ""} sticky bottom-0 order-3 pb-[max(28px,env(safe-area-inset-bottom))] phone:static ${playerBelow ? "phone:pb-[13px]" : "phone:pb-[max(13px,env(safe-area-inset-bottom))]"}`}
+          // above the player under them; with the player under them everywhere, 20px above it on wider screens. With the
+          // player under them, the cards rise into place from only that gap below (--rise-from: globals.css glass-rise),
+          // not from behind the player.
+          className={`${fade} ${out === "landing" ? "translate-y-1.5" : ""} ${out ? "opacity-0" : ""} order-3 ${foot ? "pb-5 [--rise-from:20px] phone:pb-[13px] phone:[--rise-from:13px]" : `sticky bottom-0 pb-[max(28px,env(safe-area-inset-bottom))] phone:static ${playerBelow ? "phone:pb-[13px] phone:[--rise-from:13px]" : "phone:pb-[max(13px,env(safe-area-inset-bottom))]"}`}`}
         />
       </div>
       <div className="order-2 min-h-10 flex-1 phone:order-1" />
@@ -209,8 +311,12 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
           params={tune.params[variant]}
           onParam={(key, v) => tune.setParam(variant, key, v)}
           onReset={() => tune.reset(variant)}
-          lead={[typeface.section, iconsTune.section]}
+          lead={[typeface.section, iconsTune.section, songTop.section]}
           extra={[glass.section, mobileCard.section, turnTune.section]}
+          // At the left edge's middle, clear of the top's buttons whichever top (useDevBadgeAt: Next's badge just above
+          // it), its panel opening to its right, in the middle of the window.
+          className="top-[calc(50%_+_2px)] left-[max(18px,calc(env(safe-area-inset-left)_-_2px))]"
+          panelClassName="fixed top-1/2 left-[max(62px,calc(env(safe-area-inset-left)_+_42px))] -translate-y-1/2 max-h-[calc(100dvh-2rem)]"
         />
       )}
     </main>
@@ -218,3 +324,31 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
     </IconVersions.Provider>
   );
 }
+
+/**
+ * A top button's drawing, centred in its box (`box` px): with Tune → Icons' Liquid Glass a circle of the search bar's
+ * glass `disc` px across with the glyph on it (lit, swelling under a press: globals.css .glass-disc, so it must be the
+ * button's own child); else the glyph in a ring as the outline icons' (13/16 of the box), in the icon colour.
+ */
+function CornerIcon({ glyph, disc, box }: { glyph: Glyph; disc: number | null; box: number }) {
+  if (disc)
+    return (
+      <BarPane height={disc} disc className="absolute top-1/2 left-1/2" style={{ width: disc, height: disc, translate: "-50% -50%" }}>
+        <GlyphSvg glyph={glyph} size={glyphSize(disc)} frame={disc} />
+      </BarPane>
+    );
+  return (
+    <>
+      <span aria-hidden className="absolute inset-[9.375%] rounded-full border-[1.5px] border-current" />
+      <GlyphSvg glyph={glyph} size={glyphSize(box * DRAWING)} frame={box * DRAWING} />
+    </>
+  );
+}
+
+/**
+ * The dev tools on a song page (dev only), out of the way of the top's buttons (Tune → Song page): at the left edge's
+ * middle, Next's badge (32px) above the Tune button (36px), 8px apart, the pair centred on the middle (the badge's top
+ * 38px above it, the button's 2px below), the two centred on one line 36px in, as they are side by side in the top left
+ * corner elsewhere.
+ */
+const DEV_BADGE_LEFT_MIDDLE = "#devtools-indicator { top: calc(50% - 38px) !important; left: max(20px, env(safe-area-inset-left)) !important; right: auto !important; bottom: auto !important; }";

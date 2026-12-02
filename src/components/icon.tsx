@@ -3,8 +3,8 @@ import { haptic, useSwitchTicks } from "./haptics";
 
 /**
  * What the site's icons share (the search bar's funnel and Arrow, a song page's Close, the landing page's emoji: the music
- * switch, the 🎲 and the 💧): one size for what's drawn, everywhere, set by the landing wheel's text (landing/settings.ts
- * iconBox); no shadows. The drawn ones are half opaque, fully under the pointer; the emoji are fully opaque and grow
+ * switch, the 🎲 and the 💧): sizes set by the landing wheel's text, one for what's drawn, everywhere (landing/settings.ts
+ * barIcon), one for the emoji (iconBox: Tune → Search bar's Emoji size); no shadows. The drawn ones are half opaque, fully under the pointer; the emoji are fully opaque and grow
  * 1.4× under it.
  */
 
