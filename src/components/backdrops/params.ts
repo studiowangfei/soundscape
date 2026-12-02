@@ -173,8 +173,9 @@ const colour = (key: string, label: string, value: number): Param => ({ key, lab
  * the outline to each icon's 64 px box, above and below as at the sides; 40 px from each icon's box to the text; the
  * icons white (at 50%, like every icon on the site, rather than the design's 30%). Sizes are in em of the wheel's text (× text), so the bar keeps those proportions at any size.
  * Tuned from there (2026-11-04/05): a 1 px stroke at 30%, 1 × text between the text and each icon, the icons at 70%;
- * (2026-12-01) icons 1.25 × text (60 px at 48 px text), which also sizes every icon on the site (iconBox), and 0.2 × text
- * above and below them.
+ * (2026-12-01) icons 1.25 × text (60 px at 48 px text) and 0.2 × text above and below them. Icon size is then the landing
+ * page's emoji's alone (the 💧, the 🎲 and the music; the user's, 2026-12-01); the sort and arrow keep 1.25 × text
+ * (landing/settings.ts BAR_ICON).
  */
 export const SEARCH_BAR_PARAMS: Param[] = [
   { key: "stroke", label: "Stroke weight", min: 0, max: 8, step: 0.5, value: 1, unit: "px" },
@@ -186,7 +187,7 @@ export const SEARCH_BAR_PARAMS: Param[] = [
   // Phones' own (landing/settings.ts COMPACT_BAR), in px: there the width is the titles'. 30 px, desktop's proportion for
   // a phone's 24 px title; it was 16, which the user found tight (2026-12-01).
   { key: "phoneGap", label: "Space beside the title (phones)", min: 8, max: 48, step: 1, value: 30, unit: "px" },
-  { key: "icon", label: "Icon size", min: 0.5, max: 3, step: 0.01, value: 1.25, unit: "× text" }, // the icon's box; the drawing is 13/16 of it
+  { key: "icon", label: "Emoji size (💧 🎲 music)", min: 0.5, max: 3, step: 0.01, value: 1.25, unit: "× text" }, // the emoji's box (landing/settings.ts iconBox)
   colour("iconColor", "Icon colour", 0xffffff),
   { key: "searchOpacity", label: "Sort icon opacity", min: 0, max: 100, step: 5, value: 70, unit: "%" },
   { key: "arrowOpacity", label: "Arrow icon opacity", min: 0, max: 100, step: 5, value: 70, unit: "%" },

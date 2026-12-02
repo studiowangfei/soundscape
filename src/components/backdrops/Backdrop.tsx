@@ -7,6 +7,7 @@ import { defaults, PARAMS, shownIn, type Param, type Params } from "./params";
 import type { Scene } from "./stage-model";
 import { Fog, type V } from "./variants";
 import { TUNING } from "../tuning";
+import { tunedValuesText } from "../tuned-values";
 
 /**
  * A style offered only in Tune (tune-variants.tsx), loaded when picked while developing. The deployed site never shows
@@ -127,13 +128,15 @@ type SwitcherProps = {
   extra?: TuneSection[];
   /** Where the Tune button sits (fixed-position classes). */
   className?: string;
+  /** Where its panel opens and how tall it may be (classes), if not under the button. */
+  panelClassName?: string;
 };
 
 /** The Tune button and its panel: the background style picker, then sliders for the selected style's settings. */
-export function BackdropSwitcher({ value, onChange, params, onParam, onReset, lead = [], extra = [], className }: SwitcherProps) {
+export function BackdropSwitcher({ value, onChange, params, onParam, onReset, lead = [], extra = [], className, panelClassName }: SwitcherProps) {
   const current = VARIANTS.find((x) => x.key === value)!;
   return (
-    <TunePanel sections={[...lead, { title: current.label, specs: PARAMS[value], values: params, onParam, onReset }, ...extra]} className={className}>
+    <TunePanel sections={[...lead, { title: current.label, specs: PARAMS[value], values: params, onParam, onReset }, ...extra]} className={className} panelClassName={panelClassName}>
       <p className="mb-3 font-medium text-white">Background</p>
       <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Background style">
         {VARIANTS.map((x, i) => (
@@ -163,7 +166,7 @@ export type TuneSection = { title: string; specs: Param[]; values: Params; onPar
  * settings (a slider, dropdown, radio buttons or switch each; see params.ts), a setting hidden while the switch it
  * depends on is off.
  */
-export function TunePanel({ sections, onReset, children, className = "top-[18px] left-[60px]" }: { sections: TuneSection[]; onReset?: () => void; children?: React.ReactNode; className?: string }) {
+export function TunePanel({ sections, onReset, children, className = "top-[18px] left-[60px]", panelClassName = "max-h-[calc(100vh-8rem)]" }: { sections: TuneSection[]; onReset?: () => void; children?: React.ReactNode; className?: string; panelClassName?: string }) {
   const [tuning, setTuning] = useState(false);
   return (
     <div data-backdrop-ui className={`fixed z-30 flex flex-col items-start gap-2 text-[12px] ${className}`}>
@@ -190,8 +193,9 @@ export function TunePanel({ sections, onReset, children, className = "top-[18px]
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.15 }}
-            className="max-h-[calc(100vh-8rem)] w-72 overflow-y-auto rounded-2xl bg-black/60 p-4 outline outline-1 outline-white/10 backdrop-blur-xl"
+            className={`${panelClassName} w-72 overflow-y-auto rounded-2xl bg-black/60 p-4 outline outline-1 outline-white/10 backdrop-blur-xl`}
           >
+            <CopyTuned />
             {children && <div className="mb-5 border-b border-white/10 pb-4">{children}</div>}
             {sections.map((section, i) => (
               <section key={section.title} className={i > 0 ? "mt-5 border-t border-white/10 pt-4" : ""}>
@@ -217,6 +221,62 @@ export function TunePanel({ sections, onReset, children, className = "top-[18px]
       </AnimatePresence>
     </div>
   );
+}
+
+/**
+ * Copy all tuned values: every setting saved in this browser, the landing page's and the song pages' alike, as JSON
+ * (tuned-values.ts), to hand on (the user's, 2026-12-02). Says so once it's copied, or that it couldn't.
+ */
+function CopyTuned() {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  const copy = async () => {
+    const entries: [string, string][] = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key !== null) entries.push([key, localStorage.getItem(key) ?? ""]);
+      }
+    } catch {
+      // The store is blocked: nothing saved to copy.
+    }
+    setState((await copyText(tunedValuesText(entries))) ? "copied" : "failed");
+    window.setTimeout(() => setState("idle"), 1600);
+  };
+  return (
+    <button onClick={copy} aria-live="polite" className="mb-5 w-full rounded-lg bg-white/10 py-1.5 text-white/80 transition-colors hover:bg-white/15 hover:text-white">
+      {state === "copied" ? "Copied" : state === "failed" ? "Couldn't copy" : "Copy all tuned values"}
+    </button>
+  );
+}
+
+/**
+ * Puts `text` on the clipboard: the Clipboard API where the page is secure (localhost, https); over plain http (a
+ * phone on the Wi-Fi, at this Mac's address) browsers withhold it, so the old way, a selected text box copied.
+ */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (window.isSecureContext && navigator.clipboard) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Refused: try the old way.
+  }
+  const box = document.createElement("textarea");
+  box.value = text;
+  box.setAttribute("readonly", "");
+  box.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+  document.body.appendChild(box);
+  box.select();
+  box.setSelectionRange(0, text.length);
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    // No clipboard at all.
+  }
+  box.remove();
+  return ok;
 }
 
 function Slider({ spec, value, onChange }: { spec: Param; value: number; onChange: (v: number) => void }) {
