@@ -22,10 +22,12 @@ import { clock } from "./youtube";
  * previous or next song.
  *
  * `row` (Tune → Song page → Player): in one row instead, as the Figma has it (625:9187; the user's, 2026-12-02), where
- * there's room for it (640px wide and up; phones keep the bar): 608×48, its ends round, the 32px cover (corners 6) 16px
+ * there's room for it (640px wide and up; phones keep the bar): 608×52 (the Figma's was 48 tall), its ends round, the
+ * cover (corners 6) 8px from its top and bottom as in the Figma (so 36px, the Figma's 32 grown with the bar) and 16px
  * in, then previous / play / next 16px apart, the position bar 24px on filling the room up to the links, as before 16px
- * from its times, and the links 16px on, 8px from the end; all of it centred on the bar's middle (the Figma had the
- * controls and the position bar 2px lower, as in the bar; the user saw them sit low, 2026-12-02).
+ * from its times, and the links 16px on, the last one's mark 16px from the end, as far as the cover from the other
+ * (the user's, 2026-12-02); all of it centred on the bar's middle (the Figma had the controls and the position bar 2px
+ * lower, as in the bar; the user saw them sit low).
  */
 export function PreviewBar({ cover, coverDrift, preview, nav, links, onSkip, row: rowAsked = false }: { cover: string; coverDrift: number; preview?: { url: string; link: string }; nav?: Neighbours | null; links?: StreamLinks; onSkip?: (href: string, to: SongLink, dir: 1 | -1) => void; row?: boolean }) {
   const track = useSoundtrack();
@@ -47,13 +49,13 @@ export function PreviewBar({ cover, coverDrift, preview, nav, links, onSkip, row
 
   // The cover's corners follow the bar's: its radius is the bar's less the inset, so the gap stays even round the bend
   // (in one row, the Figma's 6).
-  const art = row ? <PlayerCover own={cover} drift={coverDrift} radius={6} box={32} /> : <PlayerCover own={cover} drift={coverDrift} radius={look.radius - PLAYER_INSET} />;
+  const art = row ? <PlayerCover own={cover} drift={coverDrift} radius={6} box={ROW_COVER} /> : <PlayerCover own={cover} drift={coverDrift} radius={look.radius - PLAYER_INSET} />;
 
   return (
     <div
       ref={attach}
       style={{ ...style, height: row ? ROW_HEIGHT : PLAYER_HEIGHT, paddingLeft: row ? 16 : PLAYER_INSET }}
-      className={`glass relative flex w-full items-center overflow-hidden ${row ? "max-w-[608px] gap-4 pr-2" : "max-w-[499px] justify-between gap-2 pr-4 min-[400px]:gap-4"}`}
+      className={`glass relative flex w-full items-center overflow-hidden ${row ? "max-w-[608px] gap-4 pr-3" : "max-w-[499px] justify-between gap-2 pr-4 min-[400px]:gap-4"}`}
     >
       {filter}
       {preview ? (
@@ -81,15 +83,17 @@ export function PreviewBar({ cover, coverDrift, preview, nav, links, onSkip, row
         </div>
       </div>
       {/* Pulled in by the 4px each mark has round it in its target, so the last one meets the padding (in one row, its
-          target 8px from the end). */}
+          target 12px from the end: the mark 16px, as the cover from the other end). */}
       {links && <ListenOn links={links} className={`relative shrink-0 ${row ? "" : "-mr-1"}`} />}
       <GlassEdge look={look} />
     </div>
   );
 }
 
-/** The one-row player's height, px (the Figma's 625:9187). */
-const ROW_HEIGHT = 48;
+/** The one-row player's height, px (the Figma's 625:9187 had 48; the user's 52, 2026-12-02). */
+const ROW_HEIGHT = 52;
+/** Its cover, px: 8px from the bar's top and bottom, as in the Figma (its 32 in 48). */
+const ROW_COVER = ROW_HEIGHT - 16;
 /** Room for the one-row player: 640px wide and up, as the page's own wider layouts (phones keep the bar). */
 const ROOM = "(min-width: 640px)";
 const hasRoom = () => matchMedia(ROOM).matches;
