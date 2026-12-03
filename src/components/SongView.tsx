@@ -14,7 +14,7 @@ import { rowCards } from "./cards/row";
 import { useMobileCard } from "./cards/useMobileCard";
 import { GlassProvider, useGlassTune } from "./glass/Glass";
 import { DRAWING, Hit, ICON_HOVER, TOP_RIGHT } from "./icon";
-import { closeCircle, LANDING_FOCUS_KEY, landingScene, searchBarLook, sessionSet, songIconBox, useLandingSettings, wheelSettings } from "./landing/settings";
+import { LANDING_FOCUS_KEY, landingScene, searchBarLook, sessionSet, useLandingSettings, wheelSettings } from "./landing/settings";
 import { landingOrder, visitOrder } from "./landing/sort";
 import { useWheelLayout } from "./landing/useWheelLayout";
 import { ShakeDrops } from "./landing/ShakeDrops";
@@ -29,9 +29,12 @@ import { useTurnTune } from "./useTurnTune";
 import { useTypeface } from "./useTypeface";
 import { BarPane, GlyphSvg, useIconsTune } from "./GlassIcon";
 import { glyphSize, type Glyph } from "./icon-style";
-import { songShare, titleInkDrop } from "./song-top";
+import { songShare } from "./song-top";
 import { useSongTop } from "./useSongTop";
+import { useTitleFlightTune } from "./useTitleFlightTune";
 import { useTitleFit } from "./useTitleFit";
+import { SongTitle, songCornerBox, songHeaderClass, songHeaderPad, songTopKinds, songTopVars } from "./SongTitle";
+import { flyBackToWheel, landTitleFlight, titleFlying } from "./TitleFlight";
 
 /**
  * One song, laid out after the Figma song page: the title, artist and preview player at the top left, and the cards in
@@ -59,31 +62,49 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
   const turnTune = useTurnTune({ cover: true });
   // Tune → Song page: Close in the top right corner (as it was), or Back and Share in the two top corners (song-top.ts).
   const songTop = useSongTop();
+  const titleFlight = useTitleFlightTune();
   const top = songTop.top;
   // The title between Back and Share (Tune → Song page): at the left on wider screens, or centred (with the player
   // under it, or under the cards).
-  const flanked = top === "between" || top === "centred" || top === "foot";
-  const centred = top === "centred" || top === "foot";
+  const { flanked, centred } = songTopKinds(top);
   // The player under the cards, at the window's foot, on every screen (Tune → Song page, the Figma's 622:9100).
   const foot = top === "foot";
   // There, on phones, set as big as fits it in two lines (useTitleFit).
   const titleRef = useRef<HTMLHeadingElement>(null);
   useTitleFit(titleRef, flanked ? `${top} ${entry.title}` : null);
-  // Close is drawn as big as the landing page's sort and arrow, so it's sized from the landing wheel's text, measured here too.
+  // Opened from the landing wheel with its title flying here (Tune → Title move: TitleFlight.tsx): the title is
+  // laid out at once, without its entrance, but hidden until the flying copy lands on it (two frames on, once its fit on
+  // phones is in).
+  const [flewIn] = useState(() => titleFlying(entry.slug));
+  const [flying, setFlying] = useState(flewIn);
+  // Nearly there: the artist comes in under it.
+  const [handed, setHanded] = useState(false);
+  useEffect(() => {
+    if (!flying) return;
+    let live = true;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        if (!live) return;
+        const el = titleRef.current;
+        if (!el || !landTitleFlight(entry.slug, el, entry.title, () => live && setHanded(true), () => live && setFlying(false))) setFlying(false);
+      });
+    });
+    return () => {
+      live = false;
+      cancelAnimationFrame(frame);
+    };
+  }, [flying, entry.slug, entry.title]);
+  const titleHidden = flying ? { opacity: 0 } : undefined;
+  // Close is drawn as big as the landing page's sort and arrow, so it's sized from the landing wheel's text, measured here
+  // too (SongTitle.tsx songCornerBox), as Back and Share, which take the same sizes.
   const landing = useLandingSettings().settings;
   const look = searchBarLook(landing.bar);
   const layout = useWheelLayout(titles, typeface.key, wheelSettings(landing.wheel), look);
-  // With Tune → Icons' Liquid Glass it's a circle 80% as big as the search bar's sort and arrow, in their glass; its box is
-  // then 16/13 of it, as the outline's ring is 13/16 of its box, so the page lines up with it the same way (--corner-box).
-  // Glass or outlined, never more than 60px across (SONG_ICON_MAX), and 44 on phones either way up (SONG_ICON_PHONE, as
-  // globals.css's `phone`: narrow, or 500px tall at most), as Back and Share, which take the same sizes.
-  const short = layout.view.h > 0 && layout.view.h <= 500;
-  const disc = layout.ready && iconsTune.glass ? closeCircle(look, layout.geo.centerSize, layout.compact, short) : null;
-  const box = disc ? disc / DRAWING : layout.ready ? songIconBox(layout.geo.centerSize, layout.compact || short) : null;
+  const { disc, box } = songCornerBox(layout, look, iconsTune.glass);
   const backdrop = { title: entry.title, artist: entry.artist, cover: `/covers/${entry.cover.file}`, coverKind: entry.cover.kind };
   // The backdrop is the site's one window (backdrops/Stage.tsx): this song's pane on it (a new one per style while tuning,
   // so switching styles crossfades).
-  const scene = songScene(entry.slug, backdrop, variant, tune.params[variant]);
+  const scene = songScene(entry.slug, backdrop, variant, tune.params[variant], songTop.cover);
   const sceneKey = scene.key;
   const stage = useStage();
   // Turned to as the next song (1) or the previous (-1): its title comes up from below, or down from above.
@@ -118,6 +139,9 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
     // Back to all songs, the cover moves: the page changes once it's moving (its rendering then can't hold it up). The
     // landing page's fog starts building now, under the moving cover, so it's ready to mist over as the cover lands.
     const moving = to === "landing" ? stage.leave({ mode: "landing", song: backdrop, scene: landingScene(backdrop, landing.fog) }) : Promise.resolve();
+    // Back to all songs, the title flies back into the wheel (Tune → Title move), where the wheel will show it.
+    const at = titles.indexOf(entry.title);
+    if (to === "landing" && titleFlight.move === "fly" && titleRef.current && layout.ready && at >= 0) flyBackToWheel(entry.slug, titleRef.current, entry.title, layout.widthsAt100[at], layout.geo.textSize, layout.geo.maxText);
     setOut(to);
     setOutDir(how.dir ?? 0);
     // To another song: its backdrop starts building now, while this page fades out and the next one loads, and
@@ -125,7 +149,7 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
     // so it's kept).
     if (next) {
       const song = { title: next.title, artist: next.artist, cover: next.cover, coverKind: next.coverKind };
-      stage.show(songScene(next.slug, song, variant, tune.params[variant]), { drift: (how.dir ?? 0) * turnTune.drift });
+      stage.show(songScene(next.slug, song, variant, tune.params[variant], songTop.cover), { drift: (how.dir ?? 0) * turnTune.drift });
     }
     void Promise.all([moving, new Promise((r) => window.setTimeout(r, TIMING.songExit))]).then(() => !gone.current && (how.replace ? router.replace(href) : router.push(href)));
   };
@@ -184,13 +208,9 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
     // The fingerprints of the cards' icons, for their addresses (cards/Attribution).
     <IconVersions.Provider value={icons}>
     <GlassProvider value={glass.settings}>
-    {/* On phones held upright the close button's circle (or ring) sits as far in from the right, and down from the top,
-        as the title from the left (the page's margin, --page-x): its box, 3/32 wider than the circle each side, goes out
-        by that much (--corner-right, --corner-top); still clear of a notch or the status bar. The title's caps stay level
-        with the circle's top (the header's phone padding). --head-top: where the title's capitals start, 40px down on
-        desktops and tablets, level with the close button's circle on phones (its corner plus the 3/32 of its box above
-        the circle), which clears the status bar; the Back and Share circles' tops with Tune → Song page's other tops. */}
-    <main data-song-page className={`flex min-h-dvh w-full flex-col [--head-top:2.5rem] phone:[--head-top:calc(var(--corner-top)_+_var(--corner-box,40px)*3/32)] max-sm:[--corner-right:calc(max(var(--page-x),env(safe-area-inset-right))_-_var(--corner-box,40px)*3/32)] max-sm:[--corner-top:max(calc(var(--page-x)_-_var(--corner-box,40px)*3/32),calc(env(safe-area-inset-top)_+_0.5rem))] ${held ? "entrance-hold" : ""}`} style={{ "--corner-box": box ? `${box}px` : undefined, "--enter-y": turnedIn < 0 ? "-8px" : undefined } as React.CSSProperties}>
+    {/* The top's corners and margins (SongTitle.tsx songTopVars; the title's caps stay level with the close button's
+        circle on phones: the header's phone padding). */}
+    <main data-song-page className={`flex min-h-dvh w-full flex-col ${songTopVars(centred)} ${held ? "entrance-hold" : ""}`} style={{ "--corner-box": box ? `${box}px` : undefined, "--enter-y": turnedIn < 0 ? "-8px" : undefined } as React.CSSProperties}>
       {/* Back to all songs: the landing page, its wheel on this song. In the top right corner, and drawn as
           big as the search bar's sort and arrow (barIcon; Phosphor's x-circle, svg/x-circle.svg, its ring 13/16 of its box); with Tune
           → Icons a circle of the search bar's glass (Tune → Search bar glass) 80% as big as its sort and arrow, and lit, swelling
@@ -240,30 +260,17 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
           8px at 40, below the circles' tops) on every screen, the player centred under it. Either way the lines stop
           that gap short of the buttons. On phones, a title that would wrap past two lines there is set smaller until it
           fits in two, down to 18px (useTitleFit, the user's, 2026-12-02). */}
-      <header
-        style={flanked ? { ...outShift, paddingLeft: `calc(max(var(--page-x), env(safe-area-inset-left)) + var(--corner-box, 40px) * 13 / 16 + var(--close-gap))`, paddingRight: `calc(max(var(--page-x), env(safe-area-inset-right)) + var(--corner-box, 40px) * 13 / 16 + var(--close-gap))` } : outShift}
-        className={`${fade} ${out ? "opacity-0" : ""} ${top === "close" ? "px-beside-close pt-(--head-top)" : top === "below" ? "px-page" : centred ? "text-center" : "phone:text-center"}`}
-      >
-        <Entrance>
-          {top === "between" ? (
-            <h1 style={{ "--ink-drop": `${titleInkDrop(entry.title)}em` } as React.CSSProperties} ref={titleRef} className={`mt-[calc(var(--head-top)_+_var(--ink-drop)_+_8px)] font-serif text-[40px] leading-[1.24] font-medium [text-box:trim-start_cap_alphabetic] text-white phone:mt-[calc(var(--head-top)_+_var(--corner-box,40px)*13/32_-_0.56em)] phone:text-[length:var(--title-fit,25px)] phone:text-balance phone:[text-box:normal]`}>
-              {entry.title}
-            </h1>
-          ) : centred ? (
-            <h1 style={{ "--ink-drop": `${titleInkDrop(entry.title)}em` } as React.CSSProperties} ref={titleRef} className="mt-[calc(var(--head-top)_+_var(--ink-drop)_+_0.2em)] font-serif text-[40px] leading-[1.24] font-medium text-balance [text-box:trim-start_cap_alphabetic] text-white phone:text-[length:var(--title-fit,25px)]">
-              {entry.title}
-            </h1>
-          ) : (
-            <h1
-              className={`font-serif text-[48px] leading-[1.24] font-medium text-white phone:text-[36px] ${top === "close" ? "[text-box:trim-start_cap_alphabetic]" : ""}`}
-              style={top === "below" ? { marginTop: "calc(var(--head-top) + var(--corner-box, 40px) * 13 / 16 + 20px)" } : undefined}
-            >
-              {entry.title}
-            </h1>
-          )}
+      <header style={{ ...songHeaderPad(flanked), ...outShift }} className={`${fade} ${out ? "opacity-0" : ""} ${songHeaderClass(top)}`}>
+        <Entrance still={flewIn}>
+          <SongTitle title={entry.title} top={top} titleRef={titleRef} style={titleHidden} />
         </Entrance>
         {/* Set for the visible gap: 15px from the title's descenders to the artist (13.5 on phones, where it's 21px). */}
-        <Entrance as="p" className={flanked ? "mt-2 text-[24px] leading-normal text-white phone:text-[16px]" : "mt-1 text-[24px] text-white phone:text-[21px]"}>
+        {/* With the title flying in, the artist waits for it, then fades in under it as it arrives. */}
+        <Entrance
+          as="p"
+          still={flewIn}
+          className={`${flanked ? "mt-2 text-[24px] leading-normal text-white phone:text-[16px]" : "mt-1 text-[24px] text-white phone:text-[21px]"} ${flewIn ? `transition-opacity duration-500 ease-out ${flying && !handed ? "opacity-0" : ""}` : ""}`}
+        >
           {entry.artist}
         </Entrance>
       </header>
@@ -311,7 +318,7 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
           params={tune.params[variant]}
           onParam={(key, v) => tune.setParam(variant, key, v)}
           onReset={() => tune.reset(variant)}
-          lead={[typeface.section, iconsTune.section, songTop.section]}
+          lead={[typeface.section, iconsTune.section, songTop.section, titleFlight.section]}
           extra={[glass.section, mobileCard.section, turnTune.section]}
           // At the left edge's middle, clear of the top's buttons whichever top (useDevBadgeAt: Next's badge just above
           // it), its panel opening to its right, in the middle of the window.

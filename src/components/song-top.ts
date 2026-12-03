@@ -1,3 +1,4 @@
+import type { Layout } from "./backdrops/art";
 import type { Param } from "./backdrops/params";
 import { cjkCharacters } from "./typeface";
 
@@ -75,6 +76,78 @@ export const readPlayer = (saved: unknown): PlayerLook => PLAYERS.find((p) => p.
 
 export const playerIndex = (key: PlayerLook) => PLAYERS.findIndex((p) => p.key === key);
 export const playerAt = (i: number): PlayerLook => PLAYERS[Math.round(i)]?.key ?? DEFAULT_PLAYER;
+
+/**
+ * Where a song page's cover sits on wider screens (Tune → Song page → Cover): beside the content on the right, as it
+ * was, or centred in the window, as big as its height, its edge bleed and side tint on both sides and the landing
+ * page's cover shrinking onto it (the user's trial, 2026-12-02, as the page's top is centred now). Upright screens
+ * (phones) stack the cover across the window's top either way. The Fog style's only (backdrops/art.ts coverFrame).
+ * Remembered in this browser.
+ */
+export const COVER_PLACE_STORE = "soundscape.coverPlace";
+
+export const COVER_PLACES = [
+  { key: "beside", label: "Beside the content (as it was)" },
+  { key: "centred", label: "Centred (not on upright screens)" },
+] as const;
+
+export type CoverPlace = (typeof COVER_PLACES)[number]["key"];
+
+export const DEFAULT_COVER_PLACE: CoverPlace = "centred"; // the user's (2026-12-02; was "beside")
+
+export const COVER_PLACE_PARAM: Param = {
+  key: "coverPlace",
+  label: "Cover",
+  min: 0,
+  max: COVER_PLACES.length - 1,
+  step: 1,
+  value: COVER_PLACES.findIndex((p) => p.key === DEFAULT_COVER_PLACE),
+  options: COVER_PLACES.map((p) => p.label),
+  radio: true,
+};
+
+/** The saved placement if it's one there is, else the default. */
+export const readCoverPlace = (saved: unknown): CoverPlace => COVER_PLACES.find((p) => p.key === saved)?.key ?? DEFAULT_COVER_PLACE;
+
+export const coverPlaceIndex = (key: CoverPlace) => COVER_PLACES.findIndex((p) => p.key === key);
+export const coverPlaceAt = (i: number): CoverPlace => COVER_PLACES[Math.round(i)]?.key ?? DEFAULT_COVER_PLACE;
+
+/**
+ * How a song's title arrives from the landing wheel (Tune → Title move's switch, on the landing page and the song page):
+ * flying from the wheel, the wheel's centred title moving and growing into the song page's, word by word into its lines
+ * (title-flight.ts; the user's trial, 2026-12-02), and back to it on leaving; or, switched off, fading in with the page,
+ * as it was. Remembered in this browser.
+ */
+export const TITLE_MOVE_STORE = "soundscape.titleMove";
+
+export const TITLE_MOVES = [
+  { key: "fade", label: "Fades in (as it was)" },
+  { key: "fly", label: "Flies in from the wheel" },
+] as const;
+
+export type TitleMove = (typeof TITLE_MOVES)[number]["key"];
+
+export const DEFAULT_TITLE_MOVE: TitleMove = "fly";
+
+/** Tune's switch for it: on (1) flies, off (0) fades in (TITLE_MOVES' order). */
+export const TITLE_MOVE_PARAM: Param = {
+  key: "titleMove",
+  label: "Flies from the wheel (off: fades in)",
+  min: 0,
+  max: 1,
+  step: 1,
+  value: TITLE_MOVES.findIndex((m) => m.key === DEFAULT_TITLE_MOVE),
+};
+
+/** The saved way if it's one there is, else the default. */
+export const readTitleMove = (saved: unknown): TitleMove => TITLE_MOVES.find((m) => m.key === saved)?.key ?? DEFAULT_TITLE_MOVE;
+
+export const titleMoveIndex = (key: TitleMove) => TITLE_MOVES.findIndex((m) => m.key === key);
+export const titleMoveAt = (i: number): TitleMove => TITLE_MOVES[Math.round(i)]?.key ?? DEFAULT_TITLE_MOVE;
+
+/** A song page's backdrop layout for its style and the cover's placement: only the Fog style lays its cover out itself
+ * (the Tune-only styles place theirs beside the content in CSS, globals.css .cover-box). */
+export const sceneLayout = (variant: string, place: CoverPlace): Layout => (variant === "fog" && place === "centred" ? "centred" : "beside");
 
 /** What Share sends: the song's own address on this site (`origin`), named by its title and artist. */
 export const songShare = (song: { title: string; artist: string; slug: string }, origin: string) => ({

@@ -16,6 +16,10 @@ export const COARSE_QUERY = "(pointer: coarse)";
 /** A phone: a touch screen whose shorter side is under 640 px, held either way (iPads and desktops aren't). */
 export const PHONE_QUERY = "(pointer: coarse) and (max-width: 639px), (pointer: coarse) and (max-height: 639px)";
 
+/** The phone layout, as globals.css's `phone` variant: narrow (a phone held upright, or a narrow window), or short (a
+ * phone held sideways). */
+export const PHONE_LAYOUT_QUERY = "(max-width: 639px), (max-height: 500px)";
+
 /** WIDE_QUERY worked out from a size (in Node, or before the page can be asked). */
 export function isWide(W: number, H: number) {
   return W > H && W >= 640;

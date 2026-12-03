@@ -9,8 +9,8 @@ import type { Param } from "./backdrops/params";
 export const DRIFT: Param = { key: "drift", label: "Backdrop drift", min: 0, max: 80, step: 2, value: 32, unit: "px" };
 /** The landing page's drift trial (landing/drift-trial.ts): off unless set, as the user tuned it (2026-11-21). */
 export const COVER_CHANGE_DRIFT: Param = { ...DRIFT, value: 0 };
-/** How far (px) the player's cover drifts as it turns with the backdrop (player/PlayerCover.tsx). */
-export const COVER_DRIFT: Param = { key: "coverDrift", label: "Player cover drift", min: 0, max: 24, step: 1, value: 8, unit: "px" };
+/** How far (px) the player's cover drifts as it turns with the backdrop (player/PlayerCover.tsx): 16, the user's (2026-12-02; was 8). */
+export const COVER_DRIFT: Param = { key: "coverDrift", label: "Player cover drift", min: 0, max: 24, step: 1, value: 16, unit: "px" };
 const STORE = "soundscape.turn.drift";
 const COVER_STORE = "soundscape.turn.coverDrift";
 
