@@ -7,6 +7,7 @@ import { typefaceBoot } from "@/components/typeface";
 import { CJK_FONT_CSS, CJK_FONT_DIR } from "@/content/cjk-font";
 import { SoundtrackProvider } from "@/components/player/Soundtrack";
 import { StageProvider } from "@/components/backdrops/Stage";
+import { TitleFlightLayer } from "@/components/TitleFlight";
 import "./globals.css";
 import { legacyStorageBoot } from "@/components/legacy-storage";
 
@@ -57,7 +58,11 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         {/* Above the pages, so the music plays on from page to page (components/player/Soundtrack.tsx), and the backdrop
             stays as one window behind them all (components/backdrops/Stage.tsx). */}
         <SoundtrackProvider>
-          <StageProvider>{children}</StageProvider>
+          <StageProvider>
+            {children}
+            {/* A song's title flying from the landing wheel to its page, over both (components/TitleFlight.tsx). */}
+            <TitleFlightLayer />
+          </StageProvider>
         </SoundtrackProvider>
       </body>
     </html>
