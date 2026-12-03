@@ -36,13 +36,13 @@ export const GLASS_PARAMS: Param[] = [
   { key: "clearBlur", label: "Blur", min: 0, max: 16, step: 0.25, value: 6, unit: "px", when: "clear" },
   // Under the pointer (where there is one) a tile frosts over, easing in and out with its hover.
   { key: "clearHoverBlur", label: "Blur on hover", min: 0, max: 24, step: 0.25, value: 24, unit: "px", when: "clear" },
-  { key: "clearOpenBlur", label: "Blur on the open card", min: 0, max: 24, step: 0.25, value: 6, unit: "px", when: "clear" },
+  { key: "clearOpenBlur", label: "Blur on the open card", min: 0, max: 24, step: 0.25, value: 10, unit: "px", when: "clear" }, // the user's (2026-12-02; was 6)
   { key: "clearSaturate", label: "Saturation", min: 0.5, max: 1.5, step: 0.05, value: 1.5, unit: "×", when: "clear" },
   { key: "clearDim", label: "Darken behind", min: 0.5, max: 1.2, step: 0.01, value: 1, unit: "×", when: "clear" },
   // Black below zero, white above (as Fill below): over the darkened backdrop.
   { key: "clearTint", label: "Haze (dark – light)", min: -0.5, max: 0.3, step: 0.005, value: 0.1, when: "clear" },
-  { key: "clearRim", label: "Rim light", min: 0, max: 1, step: 0.05, value: 0.1, when: "clear" },
-  { key: "clearGlow", label: "Glow inside the rim", min: 0, max: 0.5, step: 0.01, value: 0.1, when: "clear" },
+  { key: "clearRim", label: "Rim light", min: 0, max: 1, step: 0.05, value: 0.2, when: "clear" }, // the user's (2026-12-02; was 0.1)
+  { key: "clearGlow", label: "Glow inside the rim", min: 0, max: 0.5, step: 0.01, value: 0, when: "clear" }, // none, the user's (2026-12-02; was 0.1)
   // Canvas UI's glass on the cards (the tiles and the open card; the player keeps Liquid Glass). Its own values are
   // Tailwind's backdrop-blur-md (12px), bg-black/25 and border-white/10, nothing lifted or saturated (lift 1, saturation
   // 1, tint -0.25): over our dimmed cover that's near black, so it starts lifted, more saturated and lightly white.
@@ -71,7 +71,7 @@ export const GLASS_PARAMS: Param[] = [
   { key: "vibrancy", label: "Vibrancy", min: 0.5, max: 2.5, step: 0.05, value: 1.5, when: "!clear" },
   { key: "shade", label: "Shade bright backdrops", min: 0, max: 1, step: 0.05, value: 0, when: "!clear" },
   { key: "dim", label: "Dim behind an open card", min: 0, max: 0.9, step: 0.05, value: 0.7 },
-  { key: "blurBehind", label: "Blur behind an open card", min: 0, max: 24, step: 0.5, value: 6, unit: "px" },
+  { key: "blurBehind", label: "Blur behind an open card", min: 0, max: 24, step: 0.5, value: 8, unit: "px" }, // the user's (2026-12-02; was 6)
   // More frost and a fuller fill on the open card: less of the page shows through it.
   { key: "openOpacity", label: "Open card opacity", min: 0, max: 1, step: 0.05, value: 0.8, when: "!clear" },
 ];
