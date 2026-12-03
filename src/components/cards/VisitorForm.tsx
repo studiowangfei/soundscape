@@ -1,13 +1,9 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { clearDraft, loadDraft, saveDraft, sendComment, type Draft } from "./form";
+import { clearDraft, commentLength, COUNT_FROM, edited, loadDraft, MAX_COMMENT as MAX, saveDraft, sendComment, type Draft } from "./form";
 import { END_PROMPT } from "./meta";
 import { DETAIL_BODY, DETAIL_HEADLINE } from "./styles";
-
-/** The most a comment may say (characters as people count them), and where the count starts showing. */
-const MAX = 600;
-const COUNT_FROM = 500;
 
 // The fields sit on the card's glass: no boxes, the open card's body text over a hairline that brightens on focus.
 const FIELD =
@@ -26,12 +22,11 @@ export function VisitorForm({ song }: { song: string }) {
   const [state, setState] = useState<State>({ kind: "idle" });
   const [openedAt] = useState(() => Date.now());
   const honeypot = useRef<HTMLInputElement>(null);
-  const length = [...draft.text.trim()].length;
+  const length = commentLength(draft.text);
   const sending = state.kind === "sending";
 
   const update = (edit: Draft) => {
-    // Writing starts with the first character (kept with the draft, so a reopened card still knows).
-    const next = edit.text && !edit.startedAt ? { ...edit, startedAt: Date.now() } : edit;
+    const next = edited(edit, Date.now());
     setDraft(next);
     saveDraft(song, next);
     if (state.kind === "error") setState({ kind: "idle" });

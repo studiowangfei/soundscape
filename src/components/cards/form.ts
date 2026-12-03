@@ -6,9 +6,18 @@ export type Draft = { text: string; name: string; startedAt?: number };
 type Storage = Pick<globalThis.Storage, "getItem" | "setItem" | "removeItem">;
 
 const FAILED = "Something went wrong. Try again in a moment.";
+/** The most a comment may say (characters as people count them, as the server does), and where the count starts showing. */
+export const MAX_COMMENT = 600;
+export const COUNT_FROM = 500;
 /** The server takes a comment sent sooner than this after it was begun for a bot's (visitors/submission.ts). */
 const MIN_ELAPSED_MS = 3000;
 const EMPTY: Draft = { text: "", name: "" };
+/** How long a comment is, as people count characters (and the server, visitors/submission.ts): trimmed, in code points. */
+export const commentLength = (text: string) => [...text.trim()].length;
+
+/** A draft as edited: writing starts with the first character, kept with the draft so a reopened card still knows. */
+export const edited = (edit: Draft, now: number): Draft => (edit.text && !edit.startedAt ? { ...edit, startedAt: now } : edit);
+
 const draftKey = (song: string) => `soundscape.visitorDraft.${song}`;
 const session = (): Storage | null => (typeof sessionStorage === "undefined" ? null : sessionStorage);
 
