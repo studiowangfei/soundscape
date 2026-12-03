@@ -14,8 +14,9 @@ const SONG_PAGES_STORE = "soundscape.backdrop.params";
 
 export type LandingSettings = { fog: Params; wheel: Params; bar: Params };
 
-/** Where the landing page's Fog looks different from the song pages' (as tuned on 2026-11-11). */
-const LANDING_FOG: Params = { density: 0.3, drops: 0.4, refraction: 3, dripEvery: 60, dripFade: 90, edgeSoft: 0, brightness: 0.6, glow: 0.3, zoomSecs: 15 };
+/** Where the landing page's Fog looks different from the song pages' (as tuned on 2026-11-11; on 2026-12-02 a wider
+ * wipe and slower thickening, and kept as it was where the song pages' changed: mist, thickest fog, zoom). */
+const LANDING_FOG: Params = { density: 0.3, opacity: 0.1, drops: 0.4, refraction: 3, brush: 98, thicken: 120, thickMax: 0.7, dripEvery: 60, dripFade: 90, edgeSoft: 0, brightness: 0.6, glow: 0.3, zoom: 20, zoomSecs: 15 };
 
 /** No finger-written title on this page (the titles are on the wheel); its own Fog defaults. */
 export const LANDING_FOG_SPECS: Param[] = PARAMS.fog

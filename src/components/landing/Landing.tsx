@@ -2,11 +2,16 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useArtwork, type Song } from "../backdrops/art";
 import { savedSongScene, TunePanel } from "../backdrops/Backdrop";
 import { SEARCH_BAR_PARAMS, WHEEL_PARAMS } from "../backdrops/params";
 import { Entrance, useStage, useStageScene } from "../backdrops/Stage";
 import { TIMING } from "../backdrops/stage-model";
+import { landTitleFlight, startTitleFlight, titleReturning } from "../TitleFlight";
+import { songCornerBox, SongTitleProbe, useProbeRef } from "../SongTitle";
+import { useSongTop } from "../useSongTop";
+import { useTitleFlightTune } from "../useTitleFlightTune";
 import { coverAt } from "../cover";
 import { EmojiButton, LANDING_DICE, LANDING_DROP } from "../icon";
 import { AutoRotate } from "./AutoRotate";
@@ -66,6 +71,11 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
   const wheel = wheelSettings(tune.settings.wheel);
   const look = searchBarLook(tune.settings.bar);
   const layout = useWheelLayout(titles, typeface.key, wheel, look);
+  // Where an opened song's title goes on its page, laid out unseen (SongTitle.tsx), so it flies there at once (open).
+  const songTop = useSongTop().top;
+  const titleFlight = useTitleFlightTune();
+  const probeRef = useProbeRef();
+  const [probe, setProbe] = useState<string | null>(null);
   const wheelRef = useRef<WheelHandle>(null);
   // When the visitor last turned the wheel themselves (AutoRotate stops for a while after).
   const userAt = useRef(0);
@@ -177,6 +187,26 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
   // Opening a song: the cover starts moving to its place on the song page at once (backdrops/Stage.tsx), and the wheel
   // and buttons fade out before the page goes over.
   const stage = useStage();
+  // Back from a song with its title flying back into the wheel (TitleFlight.tsx): the wheel's centred title is held back
+  // (globals.css [data-title-returning]) until the copy lands on it, once the page has come up (its entrance over).
+  const [returning, setReturning] = useState(() => titleReturning());
+  const [returnAt] = useState(() => stage.entranceDelay() + TIMING.entrance + 50);
+  useEffect(() => {
+    if (!returning) return;
+    let live = true;
+    const show = () => live && setReturning(null);
+    const meet = window.setTimeout(() => {
+      const row = document.querySelector<HTMLElement>('[data-wheel] [role="option"][aria-selected="true"]');
+      const title = songs.find((s) => s.slug === returning)?.title;
+      if (!row || !title || !landTitleFlight(returning, row, title, () => {}, show)) show();
+    }, returnAt);
+    const anyway = window.setTimeout(show, returnAt + 6000); // should it never land (a slow flight, Tune → Title move, can take 4s and more)
+    return () => {
+      live = false;
+      clearTimeout(meet);
+      clearTimeout(anyway);
+    };
+  }, [returning, returnAt, songs]);
   const [leaving, setLeaving] = useState(false);
   const gone = useRef(false);
   useEffect(() => {
@@ -196,6 +226,13 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
     const target = { title: s.title, artist: s.artist, cover: `/covers/${s.cover.file}`, coverKind: s.cover.kind };
     // The song page's fog starts building now, under the moving cover, so it's ready to mist over as the cover lands.
     const moving = stage.leave({ mode: "song", song: target, scene: savedSongScene(s.slug, target) });
+    // Its title flies to the song page (Tune → Title move), off the wheel at once: the page's title laid out
+    // unseen first (now, before the click's done), so it knows where it's going.
+    const row = document.querySelector<HTMLElement>('[data-wheel] [role="option"][aria-selected="true"]');
+    if (row && titleFlight.move === "fly") {
+      flushSync(() => setProbe(s.title));
+      if (probeRef.current) startTitleFlight(s.slug, row, s.title, probeRef.current);
+    }
     setLeaving(true);
     void Promise.all([moving, new Promise((r) => window.setTimeout(r, TIMING.landingExit))]).then(() => !gone.current && router.push(url));
   };
@@ -207,7 +244,7 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
   };
   // The whole page is the wheel's to touch (touch-none: no page scrolling, zooming or pull-to-refresh to fight with).
   return (
-    <main className="fixed inset-0 touch-none overflow-hidden select-none">
+    <main data-title-returning={returning ? "" : undefined} className="fixed inset-0 touch-none overflow-hidden select-none">
       {/* Everything on the page fades up as it arrives (partway into the cover's move, coming from a song), and out on
           the way to one: each piece by itself (--page-fade, globals.css), so the search bar's glass stays glass all the
           while. */}
@@ -243,11 +280,12 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
           <EmojiButton emoji="💧" box={start !== null ? box : null} pop onClick={() => (askMotion(), window.dispatchEvent(new Event(FOG_PLAYED)), stage.drip("landing"))} aria-label="Make it drop" title="Make it drop" className={`${LANDING_DROP} page-faded`} />
           <EmojiButton emoji="🎲" box={start !== null ? box : null} pop onClick={() => (onUser(), wheelRef.current?.roll())} aria-label="It sounds lucky" title="It sounds lucky" className={`${LANDING_DICE} page-faded`} />
           <BackgroundMusic src={music === null ? undefined : songs[music].preview} box={box} />
-          <Wordmark leaving={leaving} />
+          <Wordmark />
           <ShakeDrops ready={start !== null && !leaving} onDrop={() => stage.drip("landing")} />
           <AutoRotate wheel={wheelRef} ready={start !== null && !leaving} song={rest} preview={songs[rest].preview} userAt={userAt} />
         </div>
       </Entrance>
+      {probe !== null && <SongTitleProbe title={probe} top={songTop} box={songCornerBox(layout, look, icons.glass).box} titleRef={probeRef} />}
 
       {TUNING && (
         <TunePanel
@@ -260,6 +298,7 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
             // The search bar's glass, while it's glass.
             ...(icons.glass ? [barGlass] : []),
             coverDrift.section, // drift trial
+            titleFlight.section, // the title flying to the song page and back, or fading in
           ]}
           onReset={tune.reset}
         />
