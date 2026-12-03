@@ -169,11 +169,11 @@ export function stageReducer(s: StageState, a: StageAction): StageState {
 
 /**
  * Where the scene canvas pushes in towards (its CSS transform-origin, globals.css .animate-subtle-zoom and zoomOrigin):
- * the window's centre where the cover fills it, the cover's centre where it sits beside the content, and the centre of
- * the band it covers on the stacked layout (50% 35%).
+ * the window's centre where the cover fills it or is centred in it (.zoom-centred), the cover's centre where it sits
+ * beside the content, and the centre of the band it covers on the stacked layout (50% 35%).
  */
 export function sceneOrigin(f: ReturnType<typeof coverFrame>, W: number, H: number): { x: number; y: number } {
-  if (f.fill) return { x: W / 2, y: H / 2 };
+  if (f.fill || f.centred) return { x: W / 2, y: H / 2 };
   return f.wide ? { x: f.ox + f.side / 2, y: H / 2 } : { x: W / 2, y: (H * STACK) / 2 };
 }
 
@@ -190,9 +190,10 @@ export function needsMove(a: { side: number; ox: number; oy: number }, b: { side
 /** The moving cover's edge fade: where its fade starts and ends across (x) and down (y), in % of the moving picture. */
 export type Edge = { x0: number; x1: number; x2: number; x3: number; y0: number; y1: number; y2: number; y3: number };
 
-/** Which way a page lays its cover out, for its edge fade: filling the window, beside the content, or stacked above it. */
-export type Kind = "fill" | "wide" | "stacked";
-export const kindOf = (f: { wide: boolean; fill: boolean }): Kind => (f.fill ? "fill" : f.wide ? "wide" : "stacked");
+/** Which way a page lays its cover out, for its edge fade: filling the window, beside the content, centred in a wide
+ * window, or stacked above the content. */
+export type Kind = "fill" | "wide" | "centred" | "stacked";
+export const kindOf = (f: { wide: boolean; fill: boolean; centred?: true }): Kind => (f.fill ? "fill" : f.centred ? "centred" : f.wide ? "wide" : "stacked");
 
 /**
  * The edge fade a page's fog lays on its cover (variants.tsx fadeStops), for the moving cover: a picture of the cover
@@ -200,12 +201,15 @@ export const kindOf = (f: { wide: boolean; fill: boolean }): Kind => (f.fill ? "
  * bleed) is `m` ≤ M. Beside the content (wide): transparent at the margin's outer edge, opaque from 30% into the cover
  * from the left, and from the cover's edge top, bottom and right (with no margin: 10% in, top and bottom, and a hard
  * right edge). Stacked: opaque over the whole cover, fading across the margin on every side (with no margin: hard
- * edges, but for the cover's last 10% at the bottom). Filling the window: no fade.
+ * edges, but for the cover's last 10% at the bottom). Centred: as stacked (with no margin: its last 10% at the left and
+ * right, hard top and bottom, the window's edges). Filling the window: no fade.
  */
 export function edgeStops(kind: Kind, m: number, M: number): Edge {
   if (kind === "fill") return { x0: 0, x1: 0, x2: 100, x3: 100, y0: 0, y1: 0, y2: 100, y3: 100 };
   const T = 1 + 2 * M;
   const at = (v: number) => (v / T) * 100;
+  if (kind === "centred" && !(m > 0)) return { x0: at(M), x1: at(M + 0.1), x2: at(M + 0.9), x3: at(M + 1), y0: at(M), y1: at(M), y2: at(M + 1), y3: at(M + 1) };
+  if (kind === "centred") return { x0: at(M - m), x1: at(M), x2: at(M + 1), x3: at(M + 1 + m), y0: at(M - m), y1: at(M), y2: at(M + 1), y3: at(M + 1 + m) };
   if (kind === "stacked") return { x0: at(M - m), x1: at(M), x2: at(M + 1), x3: at(M + 1 + m), y0: at(M - m), y1: at(M), y2: at(M + 1 - (m > 0 ? 0 : 0.1)), y3: at(M + 1 + m) };
   const inner = m > 0 ? 0 : 0.1;
   return { x0: at(M - m), x1: at(M + 0.3), x2: at(M + 1), x3: at(M + 1 + m), y0: at(M - m), y1: at(M + inner), y2: at(M + 1 - inner), y3: at(M + 1 + m) };

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { beadBox, beadsCarry, toBeads, trailStrip, type BeadBox } from "./beads";
 import { drawBlurred } from "./canvas-blur";
-import { backdropSize, BG, softCut, coverFrame, edgeBleed, fillDropScale, fitCanvas, holdTransform, pushInAnimation, rgb, sampleSquare, zoomAt, zoomOrigin, type Layout, type LoadedArt, type Song } from "./art";
+import { backdropSize, BG, softCut, centredDropScale, coverFrame, edgeBleed, fillDropScale, fitCanvas, holdTransform, pushInAnimation, rgb, sampleSquare, zoomAt, zoomOrigin, type Layout, type LoadedArt, type Song } from "./art";
 import { coarseNow, phoneNow, wideNow } from "../env";
 import { claim, giveBack, HOLD_MS, HOLD_SLOP, release, FOG_PLAYED } from "../gesture";
 import { haptic } from "../haptics";
@@ -15,9 +15,10 @@ import { createFogRenderer } from "./fog-client";
 import type { FogResult } from "./fog-job";
 import { dropPainter, dropsTouch, fillParams, fogDrops, glassSeed, mistBlur, thickened } from "./fog-render";
 import { glassAlpha, keepDrop } from "./glass-edge";
-import { paintTint, tintCanvas, tintColours, tintGeometry, TINT_STEP } from "./side-tint";
+import { paintSurround, paintTint, surroundSides, tintCanvas, tintColours, tintGeometry, TINT_STEP } from "./side-tint";
 import { frameDraw, ticker } from "./ticker";
 import { FOG_FONTS, type Params } from "./params";
+import { onPane, touchesZone, WORDMARK, WORDMARK_FAMILY, WORDMARK_PHONE, wordmarkSpot } from "../landing/wordmark-place";
 
 /** Every style gets the loaded artwork, its tunable settings (see params.ts) and the song. */
 export type V = { art: LoadedArt; p: Params; song: Song };
@@ -31,7 +32,9 @@ export type V = { art: LoadedArt; p: Params; song: Song };
  * page) changes only the scene behind the glass: wipes, trails, drops and the thickening all carry on. While `hold` is
  * on, a new cover is made but waits to go up until it's released (the landing wheel hasn't reached its song yet).
  * Each song has its own pane of glass, its droplets and trails falling differently (the same on every visit); `seed`
- * gives a fixed pane instead (the landing page's one window, whatever song is behind it).
+ * gives a fixed pane instead (the landing page's one window, whatever song is behind it). `wordmark`: the app's name
+ * wiped out of the fog where the landing page has it (landing/wordmark-place.ts), in place of any writing, the fog
+ * never coming back over it.
  */
 /**
  * What the backdrop stage asks of a fog pane when the cover moves to another page: the cover as seen through the mist
@@ -67,7 +70,7 @@ function unsmooth(x: number) {
   return (lo + hi) / 2;
 }
 
-export function Fog({ art, p, song, layout = "beside", hold = false, seed, onReady, handleRef, startThick = 0, clockFrom }: V & { layout?: Layout; hold?: boolean; seed?: number; onReady?: () => void; handleRef?: { current: FogHandle | null }; startThick?: number; clockFrom?: () => number }) {
+export function Fog({ art, p, song, layout = "beside", hold = false, seed, onReady, handleRef, startThick = 0, clockFrom, wordmark = false }: V & { layout?: Layout; hold?: boolean; seed?: number; onReady?: () => void; handleRef?: { current: FogHandle | null }; startThick?: number; clockFrom?: () => number; wordmark?: boolean }) {
   // Told once, when the first build is on screen (the backdrop stage waits for it before showing this pane).
   const readyRef = useRef(onReady);
   useEffect(() => {
@@ -95,13 +98,18 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
   // `dropFade`: how many of its droplets the glass keeps at a point (glass-edge.ts): all over the cover, thinning out
   // across the bleed round it to none at the pane's edge. `beads`: the droplets' layer (beads.ts), null until built.
   const geom = useRef<{ cover: number; pad: number; q: number; fade: Fade | null; dropFade: Fade | null; view: [number, number] | null; beads: BeadBox | null }>({ cover: 0, pad: 0, q: 1, fade: null, dropFade: null, view: null, beads: null });
-  // The finger-written title: where the fog is cleared, and the water beads left on the glass.
-  const writing = useRef<Awaited<ReturnType<typeof fingerWriting>> | null>(null);
+  // The finger-written title (or the wordmark): where the fog is cleared, and the water beads left on the glass.
+  const writing = useRef<Writing | null>(null);
+  // Where the pane lies in the window (CSS px) and its px to a CSS px, and the window's width: for the wordmark; and the
+  // wordmark's zone (fog px), where no droplets are.
+  const onScreen = useRef<WordmarkPane>({ x: 0, y: 0, k: 1, W: 0 });
+  const markZone = useRef<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const clearSrc = useRef<HTMLCanvasElement | null>(null); // the clear (unfogged) view, for measuring contrast
   const clearRaw = useRef<HTMLCanvasElement | null>(null); // the same without the pane's edge fade
   // A soft patch of denser fog around the writing, only as strong as needed for the text to read on this cover.
   const haze = useRef<{ layer: HTMLCanvasElement; alpha: number } | null>(null);
-  const clarity = useRef(p.clarity);
+  // The wordmark is wiped clean, no film left.
+  const clarity = useRef(wordmark ? 1 : p.clarity);
   const textFog = useRef(1); // how much of the writing is still clear (1 → 0 as the fog returns over it)
   const writtenAt = useRef(0);
   // Fogging up: the same pane rendered thicker, faded in over the plain fog (0 → 1) since the pane was first shown.
@@ -209,9 +217,11 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       ctx.globalAlpha = clarity.current * textFog.current; // a finger leaves a thin film behind
       ctx.drawImage(w.clear, 0, 0);
       ctx.globalCompositeOperation = "source-over";
-      ctx.globalAlpha = textFog.current;
-      ctx.drawImage(w.ridges, 0, 0);
-      ctx.globalAlpha = 1;
+      if (w.ridges) {
+        ctx.globalAlpha = textFog.current;
+        ctx.drawImage(w.ridges, 0, 0);
+        ctx.globalAlpha = 1;
+      }
     }
     // Where runs swept the glass (and along the trail being cleared right now) the droplets are gone for good:
     // the fog there is droplet-free mist, a thin film where the glass is still clear, full where the mist has formed
@@ -325,6 +335,12 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       if (grownC.current && grown.current.length) g.drawImage(grownC.current, 0, 0, box.w, box.h);
       g.globalCompositeOperation = "destination-out";
       mask.current.drawOn(g, pane[2], pane[3], pane[0], pane[1]);
+      // Nothing left on the wordmark's zone (its droplets came off whole as the pane was built: this takes any speck).
+      const z = markZone.current;
+      if (z) {
+        g.fillStyle = "#000";
+        g.fillRect(z.x0 * box.k - box.x, z.y0 * box.k - box.y, (z.x1 - z.x0) * box.k, (z.y1 - z.y0) * box.k);
+      }
       g.globalCompositeOperation = "source-over";
       if (strips) g.restore();
     }
@@ -625,27 +641,33 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
   /**
    * Text visibility: compare the clear view and the fog under the strokes; if they're too alike (flat or plain covers),
    * thicken the fog around the text towards a tone that contrasts (lighter over dark covers, darker grey over light
-   * ones), just enough to reach the target difference set by Text visibility.
+   * ones), just enough to reach the target difference set by Text visibility. None round the wordmark, which stays
+   * subtle (the user's, 2026-12-02).
    */
   const updateHaze = useCallback(() => {
     const w = writing.current;
     const fogC = sceneSrc.current;
     const clearC = clearSrc.current;
-    if (!w || !fogC || !clearC || !w.samples.length || fogC.width !== w.clear.width) {
+    if (wordmark || !w || !fogC || !clearC || !w.samples.length || fogC.width !== w.clear.width) {
       haze.current = null;
       return;
     }
     const size = fogC.width;
-    const fogPx = fogC.getContext("2d")!.getImageData(0, 0, size, size).data;
-    const clearPx = clearC.getContext("2d")!.getImageData(0, 0, size, size).data;
+    // Read back only round the strokes (the landing page's pane is up to 1600 px a side).
+    const { x0, y0 } = w.box;
+    const [bw, bh] = [w.box.x1 - x0 + 1, w.box.y1 - y0 + 1];
+    const fogPx = fogC.getContext("2d")!.getImageData(x0, y0, bw, bh).data;
+    const clearPx = clearC.getContext("2d")!.getImageData(x0, y0, bw, bh).data;
     const lum = (d: Uint8ClampedArray, i: number) => (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255;
     let lf = 0;
     let lc = 0;
     const tint = [0, 0, 0];
     for (const p of w.samples) {
-      lf += lum(fogPx, p * 4);
-      lc += lum(clearPx, p * 4);
-      for (let k = 0; k < 3; k++) tint[k] += fogPx[p * 4 + k];
+      const x = p % size;
+      const i = (((p - x) / size - y0) * bw + (x - x0)) * 4;
+      lf += lum(fogPx, i);
+      lc += lum(clearPx, i);
+      for (let k = 0; k < 3; k++) tint[k] += fogPx[i + k];
     }
     lf /= w.samples.length;
     lc /= w.samples.length;
@@ -675,7 +697,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
     sc.roundRect(w.box.x0 - pad, w.box.y0 - pad, w.box.x1 - w.box.x0 + 2 * pad, w.box.y1 - w.box.y0 + 2 * pad, pad);
     sc.fill();
     haze.current = { layer: shape, alpha };
-  }, []);
+  }, [wordmark]);
   // Visibility only re-measures the haze; it doesn't rewrite the text (which would restart its fog-return clock).
   useEffect(() => {
     visibility.current = p.visibility;
@@ -685,6 +707,11 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
   const write = useCallback(async (restartClock: boolean) => {
     const { cover, pad, q, view } = geom.current;
     if (!cover) return;
+    if (wordmark) {
+      writing.current = await wordmarkWriting({ size: cover + 2 * pad, pane: onScreen.current });
+      if (!writtenAt.current) writtenAt.current = performance.now();
+      return;
+    }
     if (!text) {
       writing.current = null;
       return;
@@ -695,7 +722,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
     // Freshly written text starts clear; the fog then creeps back over it (if Text fogs over is set).
     if (restartClock || !writtenAt.current) writtenAt.current = performance.now();
     wakeText.current();
-  }, [song.title, song.artist, text, font, textSize, finger, textAngle, textX, textY, textDrips, dripWidth, spacing]);
+  }, [song.title, song.artist, text, font, textSize, finger, textAngle, textX, textY, textDrips, dripWidth, spacing, wordmark]);
 
   // Rewrite (cheap) when the text settings change; recompose when only the clarity changes.
   useEffect(() => {
@@ -711,15 +738,15 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
     };
   }, [write, compose, updateHaze]);
   useEffect(() => {
-    clarity.current = p.clarity;
+    clarity.current = wordmark ? 1 : p.clarity;
     compose();
-  }, [compose, p.clarity]);
+  }, [compose, p.clarity, wordmark]);
 
   // Fog returning over the writing: eases from clear to fully fogged over `textRefog` seconds (0 = never). Recomposed
   // up to ~10 times a second (with the other slow changes), plenty for a change this slow; only while there's writing still clearing (rewriting
-  // the text wakes it), so with no writing it never runs.
+  // the text wakes it), so with no writing it never runs. Never over the wordmark.
   useEffect(() => {
-    if (!p.textRefog) {
+    if (!p.textRefog || wordmark) {
       textFog.current = 1;
       compose();
       return;
@@ -739,7 +766,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       clock.stop();
       wakeText.current = () => {};
     };
-  }, [compose, composeSlow, p.textRefog]);
+  }, [compose, composeSlow, p.textRefog, wordmark]);
 
   const { density, opacity, blur, bloom, drops, dropSize, refraction, trails, patchiness, brightness, glow, bleed, edgeSoft, thickMax } = p;
   const sideTint = p.tint ?? 0;
@@ -788,7 +815,9 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       // The droplets' layer: the screen's px over the window's part of the pane, which goes onto whole screen px.
       const beads = beadBox({ W, H, dpr, paneX: f.ox - edge, paneY: f.oy - edge, span, size });
       const tuned = { density, opacity, blur: mistBlur(blur, phoneNow()), bloom, drops, dropSize, refraction, trails, patchiness, brightness, seed: pane };
-      const params = f.fill ? fillParams(tuned, fillDropScale(W, H, bleed)) : tuned;
+      // The centred cover's pane is bigger than the one beside the content: its droplets are drawn to look the same
+      // too.
+      const params = f.fill ? fillParams(tuned, fillDropScale(W, H, bleed)) : f.centred ? fillParams(tuned, centredDropScale(f, W, H, bleed)) : tuned;
       const src = padCover(art.img, coverPx, pad, edgeSoft * q);
       // Render off the main thread; what's on screen stays, drops still running, until the new panes arrive (a newer
       // build drops this one). Once the pane has thickened, a new cover waits for its thick pane too, so the fog doesn't
@@ -814,13 +843,20 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
         c.width = c.height = size;
         const o = c.getContext("2d")!;
         o.putImageData(new ImageData(data, size, size), 0, 0);
-        if (edges) feather(o, f.wide, size, pad, f.fill);
+        if (edges) feather(o, f.wide, size, pad, f.fill, !!f.centred);
         return c;
       };
       // Underneath: the side tint (the window beside the cover in the colours of its edge there, as seen through the
-      // mist: side-tint.ts), then the clear (dimmed) cover, with the same bleed.
-      const tg = tintGeometry(f, W, H, edge);
-      const painted = tg && sideTint > 0 ? paintTint(tg, tintColours(out.clear, size, { x: pad, y: pad, w: coverPx, h: coverPx }, tg.side, out.scene), W, H, sideTint, sideTintFar) : null;
+      // mist: side-tint.ts; round a centred one, those colours in full out to the window's edges), then the clear
+      // (dimmed) cover, with the same bleed.
+      const coverBox = { x: pad, y: pad, w: coverPx, h: coverPx };
+      const edgeCols = (side: Parameters<typeof tintColours>[3]) => tintColours(out.clear, size, coverBox, side, out.scene);
+      const tg = f.centred ? null : tintGeometry(f, W, H, edge);
+      const painted = f.centred
+        ? paintSurround(f, Object.fromEntries(surroundSides(f, W, H).map((side) => [side, edgeCols(side)])), W, H)
+        : tg && sideTint > 0
+          ? paintTint(tg, edgeCols(tg.side), W, H, sideTint, sideTintFar)
+          : null;
       tinted.current = painted && tintCanvas(painted);
       drawBleed(ctx, art, f, W, H, glow, tinted.current);
       paneBack.current = f.fill
@@ -850,7 +886,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
         const o = inset.getContext("2d")!;
         o.drawImage(clearSrc.current, 0, 0);
         o.globalCompositeOperation = "destination-in";
-        const fade = fadeStops(f.wide, size, pad, f.fill);
+        const fade = fadeStops(f.wide, size, pad, f.fill, !!f.centred);
         for (const [horizontal, cut0, cut1, stops] of [[true, l, r, fade.h], [false, t, b, fade.v]] as const) {
           if (!cut0 && !cut1) continue;
           const g = horizontal ? o.createLinearGradient(0, 0, size, 0) : o.createLinearGradient(0, 0, 0, size);
@@ -867,7 +903,9 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       const everyDrop = fogDrops(params);
       type D = (typeof everyDrop)[number];
       const whole = (d: D) => d.x - d.rx > 0 && d.x + d.rx < 1 && d.y - d.ry > 0 && d.y + d.ry < 1;
-      const onGlass = (d: D) => f.fill || (whole(d) && keepDrop(d.i, pane, fadeAt(dropFade, size, d.x * size, d.y * size)));
+      // None on the wordmark or round it (its zone): those reaching into it come off whole, as at the pane's edges.
+      const zone = wordmark ? wordmarkLayout({ x: beads.paneX, y: beads.paneY, k: size / span, W }).zone : null;
+      const onGlass = (d: D) => !(zone && touchesZone(d, size, zone)) && (f.fill || (whole(d) && keepDrop(d.i, pane, fadeAt(dropFade, size, d.x * size, d.y * size))));
       const kept = everyDrop.filter(onGlass);
       const dropped = everyDrop.filter((d) => !onGlass(d));
       const thin = (c: HTMLCanvasElement) => thinDrops(c, kept, dropped, size, beads.box);
@@ -885,7 +923,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
         const o = m.getContext("2d")!;
         o.fillStyle = "#000";
         o.fillRect(0, 0, size, size);
-        feather(o, f.wide, size, pad, f.fill);
+        feather(o, f.wide, size, pad, f.fill, !!f.centred);
         return m;
       })();
       // Keep earlier wipes and run trails across rebuilds, resizes and bleed changes, pinned to the cover.
@@ -927,7 +965,9 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       }
       allDrops.current = kept;
       const view: [number, number] = [Math.max(pad, (edge - f.ox) * q), Math.min(pad + coverPx, (W - f.ox + edge) * q)];
-      geom.current = { cover: coverPx, pad, q, fade: fadeStops(f.wide, size, pad, f.fill), dropFade, view, beads: beads.box };
+      geom.current = { cover: coverPx, pad, q, fade: fadeStops(f.wide, size, pad, f.fill, !!f.centred), dropFade, view, beads: beads.box };
+      onScreen.current = { x: beads.paneX, y: beads.paneY, k: size / span, W };
+      markZone.current = zone;
       settle();
       for (const c of [fogRef.current!, easeRef.current!]) {
         c.width = c.height = size;
@@ -1016,7 +1056,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       observer.disconnect();
       dppx.removeEventListener("change", onDppx);
     };
-  }, [art, layout, compose, drawNow, settle, paintGrown, write, updateHaze, freeze, thaw, density, opacity, blur, bloom, drops, dropSize, refraction, trails, patchiness, brightness, pane, glow, bleed, edgeSoft, thickOn, thickMax, zoomPct, sideTint, sideTintFar]);
+  }, [art, layout, wordmark, compose, drawNow, settle, paintGrown, write, updateHaze, freeze, thaw, density, opacity, blur, bloom, drops, dropSize, refraction, trails, patchiness, brightness, pane, glow, bleed, edgeSoft, thickOn, thickMax, zoomPct, sideTint, sideTintFar]);
 
   // Wiping. With a mouse: click and drag. With a finger (or pen) on a song page that fits the window (nothing to scroll:
   // upright phones, tablets): rest, rub or drag along to wipe, from where it pressed; a finger thrown off swipes instead,
@@ -1538,7 +1578,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
     <div className="absolute inset-0 overflow-hidden">
       {/* The scene behind the pane pushes in and out, the mist seen through the glass with it (the zoom loop drives both;
           the class only gives the origin); the glass itself (droplets, wipes, trails) stays put. */}
-      <canvas ref={baseRef} data-stage-scene className="animate-subtle-zoom h-full w-full" style={{ transformOrigin: zoomOrigin(layout), animation: "none" }} />
+      <canvas ref={baseRef} data-stage-scene className={`animate-subtle-zoom h-full w-full ${layout === "centred" ? "zoom-centred" : ""}`} style={{ transformOrigin: zoomOrigin(layout), animation: "none" }} />
       {/* The glass, and its copy as it was crossfading out over a slow change (composeSlow), added together within their
           own group, so the mix is exact and the scene beneath shows through it as through either one. */}
       <div className="absolute inset-0 isolate">
@@ -2136,6 +2176,91 @@ async function fingerWriting(o: {
   return { clear, ridges, box, samples, fontPx: titleSize * fit };
 }
 
+/**
+ * What writing on the glass leaves (fingerWriting, wordmarkWriting), on canvases the size of the fog layer: where the
+ * fog is cleared, and the water the finger pushed aside (none for the wordmark); the strokes' box and a sample of their
+ * px (y × size + x), to measure how they read against the fog; and the letters' size, px.
+ */
+type Writing = { clear: HTMLCanvasElement; ridges: HTMLCanvasElement | null; box: { x0: number; y0: number; x1: number; y1: number }; samples: number[]; fontPx: number };
+
+type WordmarkPane = { x: number; y: number; k: number; W: number };
+
+/**
+ * How the app's name is set on a fog pane lying in the window as `pane` says (its top left corner in CSS px, `k` of its
+ * px to a CSS px, the window `W` wide): its size and font, each letter's width and the tracking (CSS px), its left end
+ * and baseline (pane px), and its `zone` (pane px): its letters' box and WORDMARK.clear round it, kept free of droplets.
+ * At once (the site's sans is the system's, always there), so the pane's build can keep the droplets off it.
+ */
+function wordmarkLayout(pane: WordmarkPane) {
+  const phone = window.matchMedia(WORDMARK_PHONE).matches;
+  const fs = phone ? WORDMARK.phoneSize : WORDMARK.size;
+  const font = (px: number) => `${WORDMARK.weight} ${px}px ${WORDMARK_FAMILY}`;
+  // The window's safe-area insets (a notch, the status bar), off a probe: a canvas can't read env().
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) 0 0 env(safe-area-inset-left)";
+  document.body.append(probe);
+  const cs = getComputedStyle(probe);
+  const safe = { top: parseFloat(cs.paddingTop) || 0, left: parseFloat(cs.paddingLeft) || 0 };
+  probe.remove();
+  const g = blank(1).getContext("2d")!;
+  g.font = font(fs);
+  const chars = [...WORDMARK.text];
+  const gap = WORDMARK.tracking * fs;
+  const widths = chars.map((ch) => g.measureText(ch).width);
+  const width = widths.reduce((a, b) => a + b, 0) + gap * (chars.length - 1);
+  const { actualBoundingBoxAscent: ascent, actualBoundingBoxDescent: descent } = g.measureText(WORDMARK.text);
+  const spot = wordmarkSpot({ W: pane.W, phone, width, safe });
+  const k = pane.k;
+  const [x0, base] = onPane(spot.x, spot.top + ascent, pane);
+  const m = WORDMARK.clear * fs * k;
+  const zone = { x0: x0 - m, y0: base - ascent * k - m, x1: x0 + width * k + m, y1: base + descent * k + m };
+  return { fs, font, chars, widths, gap, width, ascent, descent, k, x0, base, zone };
+}
+
+/**
+ * The app's name wiped out of the fog (landing/wordmark-place.ts), where the landing page has it (wordmarkLayout): on
+ * the fog layer (`size` px a side), letter by letter with the name's tracking, its edges as soft as a wiped edge.
+ */
+async function wordmarkWriting(o: { size: number; pane: WordmarkPane }): Promise<Writing> {
+  const first = wordmarkLayout(o.pane);
+  await document.fonts.load(first.font(first.fs), WORDMARK.text).catch(() => {});
+  const { fs, font, chars, widths, gap, width, ascent, descent, k, x0, base } = wordmarkLayout(o.pane);
+  const clear = blank(o.size);
+  const g = clear.getContext("2d")!;
+  g.font = font(fs * k);
+  g.fillStyle = "#000";
+  g.textBaseline = "alphabetic";
+  g.filter = `blur(${Math.max(0.5, 0.5 * k)}px)`;
+  let x = x0;
+  for (const [i, ch] of chars.entries()) {
+    g.fillText(ch, x, base);
+    x += (widths[i] + gap) * k;
+  }
+  g.filter = "none";
+
+  // Where the strokes are (their box, and every 7th of their px), read back round the name only.
+  const margin = Math.ceil(3 * k);
+  const [bx0, by0] = [Math.max(0, Math.floor(x0) - margin), Math.max(0, Math.floor(base - ascent * k) - margin)];
+  const [bx1, by1] = [Math.min(o.size - 1, Math.ceil(x0 + width * k) + margin), Math.min(o.size - 1, Math.ceil(base + descent * k) + margin)];
+  const box = { x0: o.size, y0: o.size, x1: 0, y1: 0 };
+  const samples: number[] = [];
+  if (bx1 >= bx0 && by1 >= by0) {
+    const bw = bx1 - bx0 + 1;
+    const px = g.getImageData(bx0, by0, bw, by1 - by0 + 1).data;
+    for (let i = 0, n = 0; i < px.length; i += 4) {
+      if (px[i + 3] < 200) continue;
+      const lx = (i / 4) % bw;
+      const [sx, sy] = [bx0 + lx, by0 + (i / 4 - lx) / bw];
+      box.x0 = Math.min(box.x0, sx);
+      box.y0 = Math.min(box.y0, sy);
+      box.x1 = Math.max(box.x1, sx);
+      box.y1 = Math.max(box.y1, sy);
+      if (n++ % 7 === 0) samples.push(sy * o.size + sx);
+    }
+  }
+  return { clear, ridges: null, box, samples, fontPx: fs * k };
+}
+
 /** Page fill (or the fog's side tint, `tint`: side-tint.ts) plus the cover as soft light bleeding past its edges, under
  * the glass styles. */
 export function drawBleed(ctx: CanvasRenderingContext2D, art: LoadedArt, f: ReturnType<typeof coverFrame>, W: number, H: number, glow: number, tint: HTMLCanvasElement | null = null) {
@@ -2158,13 +2283,16 @@ type Fade = { h: [number, number][] | null; v: [number, number][] | null };
 
 /**
  * Where a layer of `size` px fades out at its edges: alpha stops across (h) and down (v), at fractions of `size`. A
- * full-screen (`fill`) layer doesn't fade.
+ * full-screen (`fill`) layer doesn't fade. A cover `centred` in a wide window (Tune → Song page → Cover) is shown
+ * whole, fading out only across its bleed, on every side; with none, over its last 10% at the left and right (its top
+ * and bottom are the window's). stage-model.ts edgeStops lays the same fade on the moving cover.
  */
-function fadeStops(wide: boolean, size: number, pad = 0, fill = false): Fade {
+function fadeStops(wide: boolean, size: number, pad = 0, fill = false, centred = false): Fade {
   if (fill) return { h: null, v: null };
   const side = size - 2 * pad;
   const at = (px: number) => px / size; // canvas px → gradient offset
   const out: [number, number][] = pad ? [[0, 0], [at(pad), 1], [at(pad + side), 1], [1, 0]] : [];
+  if (centred) return { h: pad ? out : [[0, 0], [0.1, 1], [0.9, 1], [1, 0]], v: pad ? out : null };
   if (wide) return { h: pad ? [[0, 0], [at(pad + side * 0.3), 1], [at(pad + side), 1], [1, 0]] : [[0, 0], [0.3, 1]], v: pad ? out : [[0, 0], [0.1, 1], [0.9, 1], [1, 0]] };
   return { h: pad ? out : null, v: pad ? out : [[0, 1], [0.9, 1], [1, 0]] };
 }
@@ -2212,7 +2340,7 @@ function fadeAt(f: Fade, size: number, x: number, y: number) {
   return along(f.h, x / size) * along(f.v, y / size);
 }
 
-export function feather(o: CanvasRenderingContext2D, wide: boolean, size: number, pad = 0, fill = false) {
+export function feather(o: CanvasRenderingContext2D, wide: boolean, size: number, pad = 0, fill = false, centred = false) {
   o.save();
   o.setTransform(1, 0, 0, 1, 0, 0);
   o.globalCompositeOperation = "destination-in";
@@ -2222,7 +2350,7 @@ export function feather(o: CanvasRenderingContext2D, wide: boolean, size: number
     o.fillStyle = g;
     o.fillRect(0, 0, size, size);
   };
-  const f = fadeStops(wide, size, pad, fill);
+  const f = fadeStops(wide, size, pad, fill, centred);
   if (f.h) pass(true, f.h);
   if (f.v) pass(false, f.v);
   o.restore();

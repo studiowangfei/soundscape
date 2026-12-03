@@ -84,7 +84,7 @@ export const PARAMS = {
   ],
   fog: [
     { key: "density", label: "Mist thickness", min: 0, max: 1, step: 0.02, value: 0 },
-    { key: "opacity", label: "Mist opacity", min: 0, max: 1, step: 0.02, value: 0.1 },
+    { key: "opacity", label: "Mist opacity", min: 0, max: 1, step: 0.02, value: 0 }, // 0, as the user tuned it (2026-12-02; was 0.1)
     { key: "blur", label: "Mist blur (half on phones)", min: 2, max: 120, step: 1, value: 4, unit: "px" },
     { key: "bloom", label: "Light bloom", min: 0, max: 1, step: 0.05, value: 0.5 },
     { key: "patchiness", label: "Patchiness", min: 0, max: 1, step: 0.05, value: 0 },
@@ -96,8 +96,8 @@ export const PARAMS = {
     { key: "softness", label: "Wipe softness", min: 0, max: 1, step: 0.05, value: 0.5 },
     { key: "refog", label: "Fog returns (0 = never)", min: 0, max: 120, step: 1, value: 60, unit: "s" },
     // While a song is shown the pane keeps fogging up, from the settings above to the thickest fog, over `thicken`.
-    { key: "thicken", label: "Fog thickens over (0 = never)", min: 0, max: 600, step: 10, value: 90, unit: "s" },
-    shownWhen("thicken")({ key: "thickMax", label: "Thickest fog", min: 0.1, max: 1, step: 0.05, value: 0.7 }),
+    { key: "thicken", label: "Fog thickens over (0 = never)", min: 0, max: 600, step: 10, value: 60, unit: "s" }, // the user's (2026-12-02; was 90)
+    shownWhen("thicken")({ key: "thickMax", label: "Thickest fog", min: 0.1, max: 1, step: 0.05, value: 0.8 }), // the user's (2026-12-02; was 0.7)
     // Now and then one of the larger droplets runs down, clearing a trail; never more than one per `dripEvery`.
     { key: "autoDrips", label: "Drops run down on their own", min: 0, max: 1, step: 1, value: 1 },
     ...[
@@ -132,7 +132,7 @@ export const PARAMS = {
     // to `tintFar` of that at the window's edge.
     { key: "tint", label: "Side tint", min: 0, max: 1, step: 0.05, value: 0.7 }, // tuned by the user, 2026-11-21
     shownWhen("tint")({ key: "tintFar", label: "Side tint at the window's edge", min: 0, max: 1, step: 0.05, value: 0.1, unit: "×" }),
-    ...zoom(20, 20),
+    ...zoom(30, 20), // zoom 30%, the user's (2026-12-02; was 20)
   ],
   echo: [
     { key: "size", label: "Cover size", min: 30, max: 95, step: 1, value: 70, unit: "%" },
@@ -154,13 +154,13 @@ export const zoomStyle = (p: Params) =>
 /** The landing page's song wheel (landing/settings.ts wheelSettings turns these into WheelSettings); drum, focus gap and falloff as the user tuned them (2026-12-01). */
 export const WHEEL_PARAMS: Param[] = [
   // The titles only, from the size that fits (Longest title width); the bar round the centred one and every icon keep
-  // theirs. 80%, as the user tuned it (2026-12-01).
-  { key: "titleSize", label: "Title size", min: 50, max: 200, step: 5, value: 80, unit: "%" },
+  // theirs. 90%, as the user tuned it (2026-12-02; 80% on 2026-12-01).
+  { key: "titleSize", label: "Title size", min: 50, max: 200, step: 5, value: 90, unit: "%" },
   { key: "drum", label: "Drum diameter", min: 50, max: 250, step: 5, value: 120, unit: "% height" },
-  { key: "spacing", label: "Row spacing", min: 1, max: 3, step: 0.05, value: 1.5, unit: "× text" }, // the focus gap keeps the search bar (2.25 × text tall) clear
+  { key: "spacing", label: "Row spacing", min: 1, max: 3, step: 0.05, value: 1.75, unit: "× text" }, // the focus gap keeps the search bar (2.25 × text tall) clear; 1.75, the user's (2026-12-02; was 1.5)
   { key: "focusGap", label: "Room around the focused song", min: 0, max: 1.5, step: 0.05, value: 0.6, unit: "× text" },
   { key: "falloff", label: "Size falloff", min: 0, max: 0.2, step: 0.01, value: 0.1 },
-  { key: "dim", label: "Other songs' opacity", min: 0.1, max: 1, step: 0.05, value: 0.2 },
+  { key: "dim", label: "Other songs' opacity", min: 0.1, max: 1, step: 0.05, value: 0.3 }, // the user's (2026-12-02; was 0.2)
   { key: "longest", label: "Longest title width", min: 40, max: 95, step: 1, value: 80, unit: "% width" },
 ];
 
@@ -175,19 +175,20 @@ const colour = (key: string, label: string, value: number): Param => ({ key, lab
  * Tuned from there (2026-11-04/05): a 1 px stroke at 30%, 1 × text between the text and each icon, the icons at 70%;
  * (2026-12-01) icons 1.25 × text (60 px at 48 px text) and 0.2 × text above and below them. Icon size is then the landing
  * page's emoji's alone (the 💧, the 🎲 and the music; the user's, 2026-12-01); the sort and arrow keep 1.25 × text
- * (landing/settings.ts BAR_ICON).
+ * (landing/settings.ts BAR_ICON). (2026-12-02, the user's) padding 1 × text at the sides and 0.35 above and below, 1.1
+ * between text and icons, 24 px beside a phone's title, the emoji 1.6 × text.
  */
 export const SEARCH_BAR_PARAMS: Param[] = [
   { key: "stroke", label: "Stroke weight", min: 0, max: 8, step: 0.5, value: 1, unit: "px" },
   colour("strokeColor", "Stroke colour", 0xffffff),
   { key: "strokeOpacity", label: "Stroke opacity", min: 0, max: 100, step: 5, value: 30, unit: "%" },
-  { key: "padX", label: "Padding, sides", min: 0, max: 2, step: 0.01, value: 24 / 48, unit: "× text" },
-  { key: "padY", label: "Padding, top and bottom", min: 0, max: 1, step: 0.01, value: 0.2, unit: "× text" },
-  { key: "gap", label: "Space between text and icons", min: 0, max: 2, step: 0.01, value: 1, unit: "× text" },
+  { key: "padX", label: "Padding, sides", min: 0, max: 2, step: 0.01, value: 1, unit: "× text" },
+  { key: "padY", label: "Padding, top and bottom", min: 0, max: 1, step: 0.01, value: 0.35, unit: "× text" },
+  { key: "gap", label: "Space between text and icons", min: 0, max: 2, step: 0.01, value: 1.1, unit: "× text" },
   // Phones' own (landing/settings.ts COMPACT_BAR), in px: there the width is the titles'. 30 px, desktop's proportion for
-  // a phone's 24 px title; it was 16, which the user found tight (2026-12-01).
-  { key: "phoneGap", label: "Space beside the title (phones)", min: 8, max: 48, step: 1, value: 30, unit: "px" },
-  { key: "icon", label: "Emoji size (💧 🎲 music)", min: 0.5, max: 3, step: 0.01, value: 1.25, unit: "× text" }, // the emoji's box (landing/settings.ts iconBox)
+  // a phone's 24 px title; it was 16, which the user found tight (2026-12-01); 24, the user's (2026-12-02).
+  { key: "phoneGap", label: "Space beside the title (phones)", min: 8, max: 48, step: 1, value: 24, unit: "px" },
+  { key: "icon", label: "Emoji size (💧 🎲 music)", min: 0.5, max: 3, step: 0.01, value: 1.6, unit: "× text" }, // the emoji's box (landing/settings.ts iconBox)
   colour("iconColor", "Icon colour", 0xffffff),
   { key: "searchOpacity", label: "Sort icon opacity", min: 0, max: 100, step: 5, value: 70, unit: "%" },
   { key: "arrowOpacity", label: "Arrow icon opacity", min: 0, max: 100, step: 5, value: 70, unit: "%" },

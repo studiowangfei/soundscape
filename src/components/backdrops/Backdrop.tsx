@@ -8,6 +8,7 @@ import type { Scene } from "./stage-model";
 import { Fog, type V } from "./variants";
 import { TUNING } from "../tuning";
 import { tunedValuesText } from "../tuned-values";
+import { COVER_PLACE_STORE, readCoverPlace, sceneLayout, type CoverPlace } from "../song-top";
 
 /**
  * A style offered only in Tune (tune-variants.tsx), loaded when picked while developing. The deployed site never shows
@@ -57,15 +58,27 @@ export function readBackdropParams(): AllParams {
   return base;
 }
 
-/** A song page's scene on the backdrop stage: SongView shows it, and the landing page asks for it ahead as a song opens. */
-export function songScene(slug: string, song: Song, variant: VariantKey, params: Params): Scene {
-  return { mode: "song", key: `${slug}|${variant}`, song, variant, params, layout: "beside" };
+/**
+ * A song page's scene on the backdrop stage: SongView shows it, and the landing page asks for it ahead as a song opens.
+ * `place`: where its cover sits (Tune → Song page → Cover, song-top.ts).
+ */
+export function songScene(slug: string, song: Song, variant: VariantKey, params: Params, place: CoverPlace): Scene {
+  return { mode: "song", key: `${slug}|${variant}`, song, variant, params, layout: sceneLayout(variant, place) };
 }
 
-/** The scene the song page will show, with the style and settings it will read (browser only). */
+/** Where the song pages' cover sits, as remembered in this browser (browser only; blocked storage: the default). */
+function readSavedCoverPlace(): CoverPlace {
+  try {
+    return readCoverPlace(localStorage.getItem(COVER_PLACE_STORE));
+  } catch {
+    return readCoverPlace(null);
+  }
+}
+
+/** The scene the song page will show, with the style, settings and cover placement it will read (browser only). */
 export const savedSongScene = (slug: string, song: Song) => {
   const variant = readVariant();
-  return songScene(slug, song, variant, readBackdropParams()[variant]);
+  return songScene(slug, song, variant, readBackdropParams()[variant], readSavedCoverPlace());
 };
 
 /** The backdrop style: the shipped one; while developing, the one chosen and remembered, with the number keys as shortcuts. */

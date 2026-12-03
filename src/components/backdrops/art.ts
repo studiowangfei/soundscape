@@ -35,9 +35,11 @@ export function useArtwork(src: string, kind: "album" | "artist"): LoadedArt | n
 
 /**
  * "beside": the song pages' cover next to the content (wide layout), or across the top of the window (stacked layout);
- * "fill": the cover fills the whole window (the landing page).
+ * "centred": a song page's cover in the middle of a wide window, as tall as it (Tune → Song page → Cover, the user's
+ * trial of 2026-12-02), stacked as "beside" on upright screens; "fill": the cover fills the whole window (the landing
+ * page).
  */
-export type Layout = "beside" | "fill";
+export type Layout = "beside" | "centred" | "fill";
 
 /** The stacked layout's cover covers the window's top 70% (globals.css .cover-box and .animate-subtle-zoom mirror it). */
 export const STACK = 0.7;
@@ -45,14 +47,22 @@ export const STACK = 0.7;
 /**
  * Where the cover sits. Beside: a square on the right in the wide layout (landscape screens; see env.ts); in the
  * stacked one (portrait screens: phones, iPads held upright) a square covering the window's top 70% (the window's
- * width, or that band's height if more), centred in it, its edge bleed fading on down into the rest. Fill: a square as
- * big as the window's longer side, centred, so the window crops it. `wide`: the browser's own answer (wideNow()), which
- * is exactly what CSS lays out by; from the size when not given.
+ * width, or that band's height if more), centred in it, its edge bleed fading on down into the rest. Centred: in the
+ * wide layout a square as big as the window's shorter side (its height: top to foot, under the title, the user's of
+ * 2026-12-02 after trying it 150 px down), in the middle of it, its edge bleed fading out to the left and right
+ * (`centred`, which only this frame has); stacked as beside on portrait screens, where the cover is centred across the
+ * window already. Fill: a square as big as the window's longer side,
+ * centred, so the window crops it. `wide`: the browser's own answer (wideNow()), which is exactly what CSS lays out by;
+ * from the size when not given.
  */
-export function coverFrame(W: number, H: number, layout: Layout = "beside", wide = isWide(W, H)) {
+export function coverFrame(W: number, H: number, layout: Layout = "beside", wide = isWide(W, H)): { wide: boolean; fill: boolean; centred?: true; side: number; ox: number; oy: number } {
   if (layout === "fill") {
     const side = Math.max(W, H);
     return { wide, fill: true, side, ox: Math.round((W - side) / 2), oy: Math.round((H - side) / 2) };
+  }
+  if (layout === "centred" && wide) {
+    const side = Math.round(Math.min(W, H));
+    return { wide, fill: false, centred: true, side, ox: Math.round((W - side) / 2), oy: Math.round((H - side) / 2) };
   }
   if (!wide) {
     const band = H * STACK;
@@ -81,6 +91,17 @@ export function edgeBleed(f: { wide: boolean; fill: boolean; side: number; oy: n
 export function fillDropScale(W: number, H: number, bleed: number) {
   const f = coverFrame(W, H);
   return (f.side + 2 * edgeBleed(f, H, bleed)) / Math.max(W, H);
+}
+
+/**
+ * The same for the centred cover's pane (Tune → Song page → Cover), bigger than the one beside the content in the same
+ * window: its droplets drawn this much smaller, and more of them, so they look as they do there (fog-render.ts
+ * fillParams). 1 for any other frame.
+ */
+export function centredDropScale(f: { wide: boolean; fill: boolean; centred?: true; side: number; oy: number }, W: number, H: number, bleed: number) {
+  if (!f.centred) return 1;
+  const b = coverFrame(W, H, "beside", f.wide);
+  return (b.side + 2 * edgeBleed(b, H, bleed)) / (f.side + 2 * edgeBleed(f, H, bleed));
 }
 
 /** Centre-crops to a square and area-averages down to n×n (halving in steps, so no aliasing). Returns RGBA. */

@@ -7,10 +7,10 @@ import type { Box } from "../cards/morph";
 import { coverAt } from "../cover";
 import { wideNow } from "../env";
 import { landingFogDefaults } from "../landing/settings";
-import { coverFrame, edgeBleed, useArtwork, zoomAt, type Song } from "./art";
+import { coverFrame, edgeBleed, useArtwork, zoomAt, type Layout, type Song } from "./art";
 import { VARIANTS } from "./Backdrop";
-import { defaults, PARAMS, type Params } from "./params";
-import { brighter, paintTint, pictureTintColours, tintCanvas, tintGeometry, TINT_STEP } from "./side-tint";
+import { defaults, PARAMS } from "./params";
+import { brighter, paintSurround, paintTint, pictureTintColours, surroundSides, tintCanvas, tintGeometry, TINT_STEP } from "./side-tint";
 import { driftPath, EMPTY_STAGE, edgeStops, enterHow, isShown, kindOf, moverLight, needsMove, paneClock, READY_TIMEOUT_MS, sceneOrigin, screenCover, stageReducer, startThickness, TIMING, turnedBackLight, visibleBox, type Edge, type Kind, type Mode, type Pane, type Scene, type StageAction } from "./stage-model";
 import { Fog, padSquare, type FogHandle } from "./variants";
 
@@ -98,10 +98,11 @@ export function useStageScene(scene: Scene | null) {
  * isolate it from what's behind. `holdsGlass`: it fades up --page-fade rather than its own opacity, and what's in it
  * applies that to itself (globals.css .page-enter-var): a wrapper fading up would cut glass in it off from the page.
  */
-export function Entrance({ children, className = "", stayFrom, as: Tag = "div", holdsGlass = false }: { children: ReactNode; className?: string; stayFrom?: Mode; as?: "div" | "p" | "span"; holdsGlass?: boolean }) {
+export function Entrance({ children, className = "", stayFrom, still = false, as: Tag = "div", holdsGlass = false }: { children: ReactNode; className?: string; stayFrom?: Mode; still?: boolean; as?: "div" | "p" | "span"; holdsGlass?: boolean }) {
   const { entranceDelay, lastMode } = useStage();
   // `stayFrom`: coming from that kind of page, it's already there (a song page's player, song to song): no entrance.
-  const [delay] = useState(() => (stayFrom && lastMode() === stayFrom ? null : entranceDelay()));
+  // `still`: none either (a song's title flown in from the landing wheel: TitleFlight.tsx).
+  const [delay] = useState(() => (still || (stayFrom && lastMode() === stayFrom) ? null : entranceDelay()));
   return (
     <Tag className={`${delay === null ? "" : holdsGlass ? "page-enter-var" : "page-enter"} ${className}`} style={{ "--enter-delay": `${Math.round(delay ?? 0)}ms` } as React.CSSProperties}>
       {children}
@@ -112,16 +113,21 @@ export function Entrance({ children, className = "", stayFrom, as: Tag = "div", 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // What keeps the content side calm, per page: a soft dim behind the landing wheel; on song pages a shade under the
-// content (the bottom on portrait screens, the left on wide ones).
-const CALM: Record<Mode, string> = {
+// content (the bottom on portrait screens, the left on wide ones; the bottom on wide ones too where the cover is
+// centred, Tune → Song page → Cover: a shade down the left would darken half the cover, and the cards are along the
+// bottom).
+type Calm = Mode | "centred";
+const CALM: Record<Calm, string> = {
   landing: "bg-[radial-gradient(ellipse_70%_45%_at_center,rgba(13,11,10,0.5),transparent)]",
   song: "bg-[linear-gradient(to_bottom,transparent_35%,rgba(13,11,10,0.55))] wide:bg-[linear-gradient(to_right,rgba(13,11,10,0.5),transparent_55%)]",
+  centred: "bg-[linear-gradient(to_bottom,transparent_35%,rgba(13,11,10,0.55))]",
 };
 
 type Move = {
   id: number;
-  /** Where the cover is going: the page it belongs to. */
+  /** Where the cover is going: the page it belongs to, and how that page lays it out. */
   target: Mode;
+  layout: Layout;
   /** That page has shown its scene (until then, the page being left may still re-render: its scenes are ignored). */
   arrived: boolean;
   done: boolean;
@@ -176,7 +182,7 @@ export function StageProvider({ children }: { children: ReactNode }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const moverRef = useRef<HTMLDivElement>(null);
   const tintRef = useRef<HTMLCanvasElement>(null); // the moving cover's side tint
-  const lastParams = useRef<Partial<Record<Mode, Params>>>({});
+  const lastScene = useRef<Partial<Record<Mode, Pick<Scene, "params" | "layout">>>>({});
   const lastMode = useRef<Mode | null>(null);
   const handles = useRef(new Map<number, { current: FogHandle | null }>());
   const waiters = useRef(new Map<number, () => void>()); // leave()s waiting for their move to be running
@@ -207,15 +213,17 @@ export function StageProvider({ children }: { children: ReactNode }) {
       setMove(m);
     };
     // The cover moves to where `target`'s page has it, if that's somewhere else (between the landing page and a song):
-    // from where it is on screen now (mid-move, wherever the moving cover has got to).
-    const startMove = (target: Mode, song: Song, arrived: boolean, params?: Params): number | null => {
+    // from where it is on screen now (mid-move, wherever the moving cover has got to). `scene`: what that page will
+    // show (its fog's settings and its layout), else what it last showed.
+    const startMove = (target: Mode, song: Song, arrived: boolean, scene?: Pick<Scene, "params" | "layout">): number | null => {
       const box = boxRef.current;
       const m = moveRef.current;
       if (!box || reducedMotion() || m?.target === target) return null;
       const W = box.clientWidth;
       const H = box.clientHeight;
       const wide = wideNow();
-      const tf = coverFrame(W, H, target === "song" ? "beside" : "fill", wide);
+      const layout: Layout = target === "song" ? (scene ?? lastScene.current.song)?.layout ?? "beside" : "fill";
+      const tf = coverFrame(W, H, layout, wide);
       let from: Box;
       let src: string;
       let fromKind: Kind;
@@ -259,7 +267,7 @@ export function StageProvider({ children }: { children: ReactNode }) {
         const own = handle?.tint() ?? null;
         if (own) tint = { canvas: own, from: 1, to: 0, z, origin: sceneOrigin(f, W, H) };
       }
-      const p = params ?? lastParams.current[target] ?? (target === "song" ? defaults(PARAMS.fog) : landingFogDefaults());
+      const p = scene?.params ?? lastScene.current[target]?.params ?? (target === "song" ? defaults(PARAMS.fog) : landingFogDefaults());
       const to = visibleBox(tf, zoomAt(0, p.zoom, p.zoomSecs), sceneOrigin(tf, W, H));
       // The page arrived at bleeds its cover past the square (a song page: Edge bleed), so the moving
       // cover grows the same margin on the way, built as the fog builds its own (padSquare) where the page left has a
@@ -279,14 +287,17 @@ export function StageProvider({ children }: { children: ReactNode }) {
       const next = song.cover !== src ? song.cover : null;
       // Going to a song page: its side tint, made as its fog will make it but from the misted cover on its way there,
       // fades in as the cover settles beside it (the page's own mists over it). Not for another cover than this one.
+      // Round a centred cover, its edges' colours in full out to the window's edges, likewise.
       if (!tint && target === "song" && snap && !next) {
-        const tg = tintGeometry(tf, W, H, edgeBleed(tf, H, p.bleed ?? 0));
-        if (tg && (p.tint ?? 0) > 0) {
-          const cover = Math.round(snap.width / (1 + 2 * margin));
-          const cols = brighter(pictureTintColours(snap, cover, Math.round(margin * cover), tg.side), (p.brightness ?? 1) / (drawn || 1));
-          const painted = paintTint(tg, cols, W, H, p.tint, p.tintFar ?? 0.25);
-          if (painted) tint = { canvas: tintCanvas(painted), from: 0, to: 1, z: 1, origin: { x: 0, y: 0 } };
-        }
+        const cover = Math.round(snap.width / (1 + 2 * margin));
+        const cols = (side: Parameters<typeof pictureTintColours>[3]) => brighter(pictureTintColours(snap!, cover, Math.round(margin * cover), side), (p.brightness ?? 1) / (drawn || 1));
+        const tg = tf.centred ? null : tintGeometry(tf, W, H, edgeBleed(tf, H, p.bleed ?? 0));
+        const painted = tf.centred
+          ? paintSurround(tf, Object.fromEntries(surroundSides(tf, W, H).map((side) => [side, cols(side)])), W, H)
+          : tg && (p.tint ?? 0) > 0
+            ? paintTint(tg, cols(tg.side), W, H, p.tint, p.tintFar ?? 0.25)
+            : null;
+        if (painted) tint = { canvas: tintCanvas(painted), from: 0, to: 1, z: 1, origin: { x: 0, y: 0 } };
       }
       const id = ++ids;
       const firstPane = stateRef.current.nextId;
@@ -295,7 +306,7 @@ export function StageProvider({ children }: { children: ReactNode }) {
       // response to the click), and an animation is timed from the frame it starts in, so starting it there would skip
       // its first part, a visible stop and jump. The outgoing pane fades as it starts.
       const edges = { margin, fromEdge: fromEdge ?? edgeStops(fromKind, srcMargin, margin), toEdge: edgeStops(kindOf(tf), Math.min(tgtMargin, margin), margin) };
-      setBoth({ id, target, arrived, done: false, from, to, src, snap, thickness, firstPane, next, fromKind, toKind: kindOf(tf), ...edges, fromDim, toDim: p.brightness ?? 1, drawn, fromGlow, toGlow: p.glow ?? 0, tint, startedAt: performance.now() });
+      setBoth({ id, target, layout, arrived, done: false, from, to, src, snap, thickness, firstPane, next, fromKind, toKind: kindOf(tf), ...edges, fromDim, toDim: p.brightness ?? 1, drawn, fromGlow, toGlow: p.glow ?? 0, tint, startedAt: performance.now() });
       // Whatever happens (the page never shows a scene: Back before it did, a cover that never loads), the move ends: the
       // moving cover never stays on screen.
       window.setTimeout(() => {
@@ -307,7 +318,7 @@ export function StageProvider({ children }: { children: ReactNode }) {
     };
     return {
       show: (scene, how) => {
-        lastParams.current[scene.mode] = scene.params;
+        lastScene.current[scene.mode] = scene;
         lastMode.current = scene.mode;
         const m = moveRef.current;
         if (m && !m.arrived) {
@@ -315,12 +326,12 @@ export function StageProvider({ children }: { children: ReactNode }) {
           m.arrived = true;
         }
         const known = stateRef.current.panes.some((p) => p.scene.key === scene.key && p.phase !== "leaving");
-        if (!known) startMove(scene.mode, scene.song, true);
+        if (!known) startMove(scene.mode, scene.song, true, scene);
         dispatch({ type: "show", scene, drift: how?.drift });
       },
       turnOf: (key) => Math.sign([...stateRef.current.panes].reverse().find((p) => p.scene.key === key && p.phase !== "leaving")?.drift ?? 0),
       leave: (next) => {
-        const id = startMove(next.mode, next.song, false, next.scene?.params);
+        const id = startMove(next.mode, next.song, false, next.scene);
         if (id === null) return Promise.resolve();
         // Not show(): the page being left still counts as on screen until the address changes (see Move.arrived).
         if (next.scene) dispatch({ type: "show", scene: next.scene });
@@ -375,6 +386,7 @@ export function StageProvider({ children }: { children: ReactNode }) {
 
   const top = state.panes[state.panes.length - 1];
   const mode = move?.target ?? top?.scene.mode ?? null;
+  const calm: Calm | null = mode === "song" && (move ? move.layout : top?.scene.layout) === "centred" ? "centred" : mode;
   // The cover on screen, for the player's thumbnail: a new value only when it changes, so the page isn't re-rendered.
   const { cover, turn } = screenCover(state.panes);
   const [turnId, turnFrom, turnDrift] = [turn?.id, turn?.from, turn?.drift];
@@ -412,8 +424,8 @@ export function StageProvider({ children }: { children: ReactNode }) {
             leaveMs={move ? TIMING.dropsOut : TIMING.handover}
           />
         ))}
-        {(Object.keys(CALM) as Mode[]).map((m) => (
-          <div key={m} className={`absolute inset-0 transition-opacity duration-[600ms] ${CALM[m]} ${mode === m ? "opacity-100" : "opacity-0"}`} />
+        {(Object.keys(CALM) as Calm[]).map((m) => (
+          <div key={m} className={`absolute inset-0 transition-opacity duration-[600ms] ${CALM[m]} ${calm === m ? "opacity-100" : "opacity-0"}`} />
         ))}
         <div ref={setOverlay} className="absolute inset-0" />
       </div>
@@ -640,6 +652,8 @@ function PaneLayer({ pane, dispatch, handles, anims, startThick, enter, clockFro
             handleRef={handleRef}
             startThick={startThick}
             clockFrom={() => clockFrom(id)}
+            // The landing page's name is wiped out of its fog (landing/wordmark-place.ts).
+            wordmark={scene.mode === "landing"}
           />
         ) : (
           // A Tune-only style loads on first use (Backdrop.tsx tuneOnly).
