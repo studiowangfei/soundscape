@@ -125,7 +125,7 @@ const BAR_GLASS_LABELS: Record<string, string> = {
 // Shown whatever the cards' glass is (their `when` is Tune → Glass's own).
 export const BAR_GLASS_PARAMS: Param[] = Object.entries(BAR_GLASS_LABELS).map(([key, label]) => ({ ...GLASS_PARAMS.find((p) => p.key === key)!, label, when: undefined }));
 
-export const BAR_GLASS: Params = { clearBlur: 3, clearTint: 0.075, clearRim: 0.05, clearGlow: 0.1 }; // the glow the cards' had, kept on the bar when theirs went (2026-12-02)
+export const BAR_GLASS: Params = { clearBlur: 3, clearTint: 0.075, clearDim: 1, clearRim: 0.05, clearGlow: 0.1 }; // the glow the cards' had, kept on the bar when theirs went (2026-12-02); not darkened behind, as the cards' were till 2026-12-03 (the user's)
 
 /** The bar's glass settings: the cards' (`card`) as BAR_GLASS changes them, with the bar's own as saved (`saved`), each kept to its slider. */
 export function barGlassSettings(card: Params, saved: unknown): Params {

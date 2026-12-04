@@ -15,6 +15,15 @@ export function savedFlightTune(): FlightTune {
   }
 }
 
+/** Tune → Title move's switch as saved in this browser (read as a page starts, before its own hook has it). */
+export function savedTitleMove(): TitleMove {
+  try {
+    return readTitleMove(localStorage.getItem(TITLE_MOVE_STORE));
+  } catch {
+    return DEFAULT_TITLE_MOVE;
+  }
+}
+
 /**
  * How a song's title arrives (song-top.ts TITLE_MOVE_STORE: flying from the wheel, or fading in) and the Tune panel's
  * "Title move" group, on the landing page and the song page: its switch, and while it flies, how (title-flight.ts),

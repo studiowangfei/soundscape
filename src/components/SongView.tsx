@@ -31,10 +31,11 @@ import { BarPane, GlyphSvg, useIconsTune } from "./GlassIcon";
 import { glyphSize, type Glyph } from "./icon-style";
 import { songShare } from "./song-top";
 import { useSongTop } from "./useSongTop";
-import { useTitleFlightTune } from "./useTitleFlightTune";
+import { savedTitleMove, useTitleFlightTune } from "./useTitleFlightTune";
 import { useTitleFit } from "./useTitleFit";
-import { SongTitle, songCornerBox, songHeaderClass, songHeaderPad, songTopKinds, songTopVars } from "./SongTitle";
-import { flyBackToWheel, landTitleFlight, titleFlying } from "./TitleFlight";
+import { songArtistClass, SongTitle, songCornerBox, songHeaderClass, songHeaderPad, songTopKinds, songTopVars } from "./SongTitle";
+import { flyBackToWheel, landTitleFlight, startTurnFlight, titleFlying, type Line } from "./TitleFlight";
+import { useCoverSwap } from "./backdrops/cover-swap-trial"; // cover swap trial
 
 /**
  * One song, laid out after the Figma song page: the title, artist and preview player at the top left, and the cards in
@@ -63,48 +64,37 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
   // Tune → Song page: Close in the top right corner (as it was), or Back and Share in the two top corners (song-top.ts).
   const songTop = useSongTop();
   const titleFlight = useTitleFlightTune();
+  const coverSwap = useCoverSwap(); // cover swap trial: Tune → Covers
   const top = songTop.top;
   // The title between Back and Share (Tune → Song page): at the left on wider screens, or centred (with the player
   // under it, or under the cards).
   const { flanked, centred } = songTopKinds(top);
   // The player under the cards, at the window's foot, on every screen (Tune → Song page, the Figma's 622:9100).
   const foot = top === "foot";
-  // There, on phones, set as big as fits it in two lines (useTitleFit).
-  const titleRef = useRef<HTMLHeadingElement>(null);
-  useTitleFit(titleRef, flanked ? `${top} ${entry.title}` : null);
-  // Opened from the landing wheel with its title flying here (Tune → Title move: TitleFlight.tsx): the title is
-  // laid out at once, without its entrance, but hidden until the flying copy lands on it (two frames on, once its fit on
-  // phones is in).
-  const [flewIn] = useState(() => titleFlying(entry.slug));
-  const [flying, setFlying] = useState(flewIn);
-  // Nearly there: the artist comes in under it.
-  const [handed, setHanded] = useState(false);
-  useEffect(() => {
-    if (!flying) return;
-    let live = true;
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => {
-        if (!live) return;
-        const el = titleRef.current;
-        if (!el || !landTitleFlight(entry.slug, el, entry.title, () => live && setHanded(true), () => live && setFlying(false))) setFlying(false);
-      });
-    });
-    return () => {
-      live = false;
-      cancelAnimationFrame(frame);
-    };
-  }, [flying, entry.slug, entry.title]);
-  const titleHidden = flying ? { opacity: 0 } : undefined;
   // Close is drawn as big as the landing page's sort and arrow, so it's sized from the landing wheel's text, measured here
   // too (SongTitle.tsx songCornerBox), as Back and Share, which take the same sizes.
   const landing = useLandingSettings().settings;
   const look = searchBarLook(landing.bar);
   const layout = useWheelLayout(titles, typeface.key, wheelSettings(landing.wheel), look);
   const { disc, box } = songCornerBox(layout, look, iconsTune.glass);
+  // There, on phones, set as big as fits it in two lines (useTitleFit): fitted again as the buttons' size comes (the
+  // room beside them), before that's painted.
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useTitleFit(titleRef, flanked ? `${top} ${entry.title} ${box}` : null);
+  // The artist's text, which flies with the title (TitleFlight.tsx).
+  const artistRef = useRef<HTMLSpanElement>(null);
+  // The title and artist as laid out on this page, for their flights (the artist as one, not word by word).
+  const pageLines = (): Line[] | null =>
+    titleRef.current && artistRef.current
+      ? [
+          { el: titleRef.current, text: entry.title },
+          { el: artistRef.current, text: entry.artist, whole: true },
+        ]
+      : null;
   const backdrop = { title: entry.title, artist: entry.artist, cover: `/covers/${entry.cover.file}`, coverKind: entry.cover.kind };
   // The backdrop is the site's one window (backdrops/Stage.tsx): this song's pane on it (a new one per style while tuning,
   // so switching styles crossfades).
-  const scene = songScene(entry.slug, backdrop, variant, tune.params[variant], songTop.cover);
+  const scene = songScene(entry.slug, backdrop, variant, tune.params[variant], songTop.cover, coverSwap.swap); // cover swap trial: coverSwap
   const sceneKey = scene.key;
   const stage = useStage();
   // Turned to as the next song (1) or the previous (-1): its title comes up from below, or down from above.
@@ -122,6 +112,35 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
   useEffect(() => {
     if (held) return stage.afterShown(sceneKey, () => setHeld(false));
   }, [held, stage, sceneKey]);
+  // Opened from the landing wheel with its title flying here (Tune → Title move: TitleFlight.tsx), its artist with it;
+  // or turned to from another song with the title flying (the user's, 2026-12-03), its title and artist coming in word by
+  // word from below (the next song) or above, once the cover's crossfade is over (as their entrance did): laid out at once,
+  // without their entrance, but hidden until the flying copy lands on them: once the buttons' size is in (it waits for the
+  // typefaces: until then the title is laid out beside 40px ones, at another size, its lines broken elsewhere, which the
+  // copy would land on), two frames on, once its fit on phones is in.
+  const [flewIn] = useState(() => titleFlying(entry.slug));
+  const [turnIn] = useState(() => !flewIn && turnedIn !== 0 && savedTitleMove() === "fly");
+  const [flying, setFlying] = useState(flewIn || turnIn);
+  const sized = box !== null;
+  useEffect(() => {
+    if (!flying || !sized || (turnIn && held)) return;
+    let live = true;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        if (!live) return;
+        const lines = pageLines();
+        const done = () => live && setFlying(false);
+        if (!lines || !(turnIn ? startTurnFlight(entry.slug, lines, turnedIn as PageDir, "in", done) : landTitleFlight(entry.slug, lines, () => {}, done))) setFlying(false);
+      });
+    });
+    return () => {
+      live = false;
+      cancelAnimationFrame(frame);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pageLines reads the refs and this song's text
+  }, [flying, sized, held, turnIn, turnedIn, entry.slug, entry.title, entry.artist]);
+  // (Hidden by visibility: the hand-over fades them in from unseen to their own opacity.)
+  const titleHidden = flying ? { visibility: "hidden" as const } : undefined;
   const router = useRouter();
   const gone = useRef(false);
   useEffect(() => {
@@ -136,12 +155,20 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
   // page in the history (the gestures: Back goes to the page before the songs, not through each).
   const go = (href: string, to: "landing" | "song", next?: SongLink, how: { dir?: PageDir; replace?: boolean } = {}) => {
     if (out) return;
-    // Back to all songs, the cover moves: the page changes once it's moving (its rendering then can't hold it up). The
-    // landing page's fog starts building now, under the moving cover, so it's ready to mist over as the cover lands.
-    const moving = to === "landing" ? stage.leave({ mode: "landing", song: backdrop, scene: landingScene(backdrop, landing.fog) }) : Promise.resolve();
+    // This page's exit, from now (BACK_EXIT, quicker back to all songs with the title flying).
+    const flies = to === "landing" && titleFlight.move === "fly";
+    const exited = new Promise((r) => window.setTimeout(r, flies ? BACK_EXIT : TIMING.songExit));
+    // Back to all songs, the cover moves: the page changes once it's moving (its rendering then can't hold it up), but
+    // with the title flying, as soon as this page's exit is over: the wheel's rows sweep in sooner (the user's,
+    // 2026-12-03), the cover's move setting off a moment later if the wheel's page is quick to come. The landing page's
+    // fog starts building now, under the moving cover, so it's ready to mist over as the cover lands.
+    const moving = to === "landing" ? stage.leave({ mode: "landing", song: backdrop, scene: landingScene(backdrop, landing.fog, false, coverSwap.swap) }) /* cover swap trial: coverSwap */ : Promise.resolve();
     // Back to all songs, the title flies back into the wheel (Tune → Title move), where the wheel will show it.
     const at = titles.indexOf(entry.title);
-    if (to === "landing" && titleFlight.move === "fly" && titleRef.current && layout.ready && at >= 0) flyBackToWheel(entry.slug, titleRef.current, entry.title, layout.widthsAt100[at], layout.geo.textSize, layout.geo.maxText);
+    const lines = pageLines();
+    if (to === "landing" && titleFlight.move === "fly" && lines && layout.ready && at >= 0) flyBackToWheel(entry.slug, lines, entry.title, layout.widthsAt100[at], layout.geo.textSize, layout.geo.maxText);
+    // To the next or previous song, the title leaves word by word, the way the songs turn, and the artist with it.
+    if (to === "song" && how.dir && titleFlight.move === "fly" && lines) startTurnFlight(entry.slug, lines, how.dir, "out");
     setOut(to);
     setOutDir(how.dir ?? 0);
     // To another song: its backdrop starts building now, while this page fades out and the next one loads, and
@@ -149,9 +176,9 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
     // so it's kept).
     if (next) {
       const song = { title: next.title, artist: next.artist, cover: next.cover, coverKind: next.coverKind };
-      stage.show(songScene(next.slug, song, variant, tune.params[variant], songTop.cover), { drift: (how.dir ?? 0) * turnTune.drift });
+      stage.show(songScene(next.slug, song, variant, tune.params[variant], songTop.cover, coverSwap.swap), { drift: (how.dir ?? 0) * turnTune.drift });
     }
-    void Promise.all([moving, new Promise((r) => window.setTimeout(r, TIMING.songExit))]).then(() => !gone.current && (how.replace ? router.replace(href) : router.push(href)));
+    void Promise.all([flies ? null : moving, exited]).then(() => !gone.current && (how.replace ? router.replace(href) : router.push(href)));
   };
   const turnTo = (dir: PageDir) => {
     const to = nav && (dir === 1 ? nav.next : nav.prev);
@@ -166,7 +193,8 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
   // How far the title and cards drift as they fade out to another song (px; the incoming title's own rise: globals.css
   // page-enter).
   const outShift = out === "song" && outDir ? { translate: `0 ${-outDir * 8}px` } : undefined;
-  const fade = "transition-[opacity,translate] duration-[180ms] ease-out";
+  // (Quicker back to all songs with the title flying: BACK_EXIT.)
+  const fade = `transition-[opacity,translate] ${out === "landing" && titleFlight.move === "fly" ? "duration-[100ms]" : "duration-[180ms]"} ease-out`;
   // Share: the system's share sheet where there is one, else the song's address copied, said under the button a moment.
   const [copied, setCopied] = useState(false);
   const share = async () => {
@@ -261,17 +289,15 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
           that gap short of the buttons. On phones, a title that would wrap past two lines there is set smaller until it
           fits in two, down to 18px (useTitleFit, the user's, 2026-12-02). */}
       <header style={{ ...songHeaderPad(flanked), ...outShift }} className={`${fade} ${out ? "opacity-0" : ""} ${songHeaderClass(top)}`}>
-        <Entrance still={flewIn}>
+        <Entrance still={flewIn || turnIn}>
           <SongTitle title={entry.title} top={top} titleRef={titleRef} style={titleHidden} />
         </Entrance>
         {/* Set for the visible gap: 15px from the title's descenders to the artist (13.5 on phones, where it's 21px). */}
-        {/* With the title flying in, the artist waits for it, then fades in under it as it arrives. */}
-        <Entrance
-          as="p"
-          still={flewIn}
-          className={`${flanked ? "mt-2 text-[24px] leading-normal text-white phone:text-[16px]" : "mt-1 text-[24px] text-white phone:text-[21px]"} ${flewIn ? `transition-opacity duration-500 ease-out ${flying && !handed ? "opacity-0" : ""}` : ""}`}
-        >
-          {entry.artist}
+        {/* With the title flying in, the artist flies with it (hidden till then). */}
+        <Entrance as="p" still={flewIn || turnIn} className={songArtistClass(flanked)}>
+          <span ref={artistRef} style={titleHidden}>
+            {entry.artist}
+          </span>
         </Entrance>
       </header>
 
@@ -318,7 +344,7 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
           params={tune.params[variant]}
           onParam={(key, v) => tune.setParam(variant, key, v)}
           onReset={() => tune.reset(variant)}
-          lead={[typeface.section, iconsTune.section, songTop.section, titleFlight.section]}
+          lead={[typeface.section, iconsTune.section, songTop.section, titleFlight.section, coverSwap.section /* cover swap trial */]}
           extra={[glass.section, mobileCard.section, turnTune.section]}
           // At the left edge's middle, clear of the top's buttons whichever top (useDevBadgeAt: Next's badge just above
           // it), its panel opening to its right, in the middle of the window.
@@ -358,4 +384,8 @@ function CornerIcon({ glyph, disc, box }: { glyph: Glyph; disc: number | null; b
  * 38px above it, the button's 2px below), the two centred on one line 36px in, as they are side by side in the top left
  * corner elsewhere.
  */
+/** Back to all songs with the title flying back (Tune → Title move), how long (ms) the page's own text and cards fade
+ * out before the landing page comes (else TIMING.songExit, 180): sooner, so the landing's wheel and buttons come in as
+ * the title arrives rather than after (the user's, 2026-12-03). */
+const BACK_EXIT = 100;
 const DEV_BADGE_LEFT_MIDDLE = "#devtools-indicator { top: calc(50% - 38px) !important; left: max(20px, env(safe-area-inset-left)) !important; right: auto !important; bottom: auto !important; }";

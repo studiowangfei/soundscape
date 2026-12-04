@@ -147,7 +147,9 @@ export const titleMoveAt = (i: number): TitleMove => TITLE_MOVES[Math.round(i)]?
 
 /** A song page's backdrop layout for its style and the cover's placement: only the Fog style lays its cover out itself
  * (the Tune-only styles place theirs beside the content in CSS, globals.css .cover-box). */
-export const sceneLayout = (variant: string, place: CoverPlace): Layout => (variant === "fog" && place === "centred" ? "centred" : "beside");
+/** (`swap`: Tune → Covers swapped, the cover filling the window: cover swap trial.) */
+export const sceneLayout = (variant: string, place: CoverPlace, swap = false): Layout =>
+  variant === "fog" && swap ? "fill" : variant === "fog" && place === "centred" ? "centred" : "beside"; // cover swap trial
 
 /** What Share sends: the song's own address on this site (`origin`), named by its title and artist. */
 export const songShare = (song: { title: string; artist: string; slug: string }, origin: string) => ({

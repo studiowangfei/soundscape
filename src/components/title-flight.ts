@@ -15,23 +15,35 @@ import { TITLE_MOVE_PARAM } from "./song-top";
  * it leaves (`launch`, a share of its natural speed). The path: bowed to one side (`arc`, a share of the way, + to the
  * right of its course), the title growing before or after it moves (`sizeTiming`, −1 to 1), a word going to another
  * line straight there (`lineChange` 0) or falling onto it first (1), and each word a moment after the one before
- * (`stagger`, ms). The defaults: the user's (2026-12-02): a 0.6 s response, damped 0.8 (a slight bounce), launched at
- * 0.6, straight to a new line, 16 ms between words. Shown while the title flies (Title move's switch); on phones
+ * (`stagger`, ms). The defaults: the user's (2026-12-03; on 2026-12-02 0.6 s, 0.8, 0.6, 16 ms, and the wheel's sweep
+ * back 1.2 s): a 0.75 s response, damped 0.85 (a slight bounce), launched at 0.5, straight to a new line, 14 ms between
+ * words; the wheel's furthest rows 3 s sweeping back. Shown while the title flies (Title move's switch); on phones
  * the flight is half as strong in Damping and Word stagger (flightTuneFor).
  */
 export const TITLE_FLIGHT_STORE = "soundscape.titleFlight";
 export const TITLE_FLIGHT_PARAMS: Param[] = (
   [
-    { key: "response", label: "Response", min: 0.2, max: 1.6, step: 0.05, value: 0.6, unit: "s" },
-    { key: "damping", label: "Damping (1 = no bounce; phones: half)", min: 0.4, max: 2.5, step: 0.05, value: 0.8 },
-    { key: "launch", label: "Launch speed", min: 0, max: 1.5, step: 0.05, value: 0.6 },
+    { key: "response", label: "Response", min: 0.2, max: 1.6, step: 0.05, value: 0.75, unit: "s" },
+    { key: "damping", label: "Damping (1 = no bounce; phones: half)", min: 0.4, max: 2.5, step: 0.05, value: 0.85 },
+    { key: "launch", label: "Launch speed", min: 0, max: 1.5, step: 0.05, value: 0.5 },
     { key: "arc", label: "Arc", min: -0.5, max: 0.5, step: 0.02, value: 0 },
     { key: "sizeTiming", label: "Size timing (− first, + last)", min: -1, max: 1, step: 0.05, value: 0 },
     { key: "lineChange", label: "Line change (0 straight, 1 drop first)", min: 0, max: 1, step: 0.05, value: 0 },
-    { key: "stagger", label: "Word stagger (phones: half)", min: 0, max: 60, step: 2, value: 16, unit: "ms" },
+    { key: "stagger", label: "Word stagger (phones: half)", min: 0, max: 60, step: 2, value: 14, unit: "ms" },
+    // Song to song (the user's, 2026-12-03): how far the title and artist rise or drop, word by word, in heights of the
+    // title's text; and the landing wheel's other rows sweeping out of the window and back (landing/sweep.ts), from the
+    // inside out: each row's time, how long after the row nearer the centre each goes, and, coming back, the furthest
+    // row's time (each further one taking longer, the furthest couple settling slowly).
+    { key: "turnRise", label: "Song turn: rise (× title height)", min: 0.2, max: 3, step: 0.1, value: 1 },
+    { key: "sweepTime", label: "Wheel sweep: each row's time", min: 100, max: 1500, step: 20, value: 400, unit: "ms" },
+    { key: "sweepPeel", label: "Wheel sweep: next row out after", min: 0, max: 200, step: 5, value: 40, unit: "ms" },
+    { key: "sweepBack", label: "Wheel sweep back: furthest row's time", min: 100, max: 5000, step: 50, value: 3000, unit: "ms" }, // up to 5 s (the user's, 2026-12-03; was 3 s)
+    // A new order (the sort menu's): the rows sweep in the same way, but only from this far out, fading in as they come
+    // (the user's, 2026-12-03: from beyond the window's edges was too far); 0, fading in where they are.
+    { key: "sortReach", label: "Sort: rows come in from", min: 0, max: 400, step: 4, value: 48, unit: "px" },
   ] satisfies Param[]
 ).map((p) => ({ ...p, when: TITLE_MOVE_PARAM.key }));
-export type FlightTune = { response: number; damping: number; launch: number; arc: number; sizeTiming: number; lineChange: number; stagger: number };
+export type FlightTune = { response: number; damping: number; launch: number; arc: number; sizeTiming: number; lineChange: number; stagger: number; turnRise: number; sweepTime: number; sweepPeel: number; sweepBack: number; sortReach: number };
 export const FLIGHT_DEFAULTS = Object.fromEntries(TITLE_FLIGHT_PARAMS.map((p) => [p.key, p.value])) as FlightTune;
 
 /** The settings as saved (JSON, or anything), each a number within its range, else its default. */
@@ -161,6 +173,31 @@ export function springSettle(dist: number, px = 0.25, tune: FlightTune = FLIGHT_
   let last = 0;
   for (let t = 0; t <= 4; t += 1 / 240) if (Math.abs(1 - spring(t, tune)) * dist > px) last = t;
   return last + 1 / 240;
+}
+
+/** Keyframes per second, the spring sampled into them (springFrames). */
+export const FLIGHT_FPS = 60;
+/** How long (ms) a flying piece can rest where it goes, still moving as far as the browser's concerned (springFrames),
+ * for the page to hand its own over (TitleFlight.tsx). */
+export const FLIGHT_HOLD = 10_000;
+/** How long (ms) an animation of springFrames(`secs`, …, `wait`) runs. */
+export const flightDuration = (secs: number, wait = 0) => wait + secs * 1000 + FLIGHT_HOLD;
+
+/**
+ * Keyframes for `secs` of the spring (`tune`), FLIGHT_FPS a second, `frame` giving each its look at the spring's progress
+ * then: held at the start for `wait` ms, then the spring, the last on the end exactly (not the hair short of it the
+ * spring has got to), then held there till FLIGHT_HOLD's out (an animation of flightDuration). The animation runs on
+ * through the hold, so a piece resting there is still drawn as it was while moving (TitleFlight.tsx handOver). The wait
+ * is in the keyframes, not the animation's delay: Safari starts an animation that has a delay only when the page's own
+ * thread sees the delay is up, and that thread is busy as a page changes (the next page's fog being drawn, its layout),
+ * so each word set off late, several at once, and jumped to where it should have got to (the user saw the words judder,
+ * leaving a song page, 2026-12-03). Keyframes run by themselves in its compositor once started.
+ */
+export function springFrames<K extends object>(secs: number, tune: FlightTune, frame: (p: number) => K, wait = 0): (K & { offset: number })[] {
+  const count = Math.ceil(secs * FLIGHT_FPS);
+  const total = flightDuration(secs, wait);
+  const frames = Array.from({ length: count + 1 }, (_, n) => ({ ...frame(n === count ? 1 : spring((n / count) * secs, tune)), offset: (wait + (n / count) * secs * 1000) / total }));
+  return [...(wait > 0 ? [{ ...frame(0), offset: 0 }] : []), ...frames, { ...frame(1), offset: 1 }];
 }
 
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;

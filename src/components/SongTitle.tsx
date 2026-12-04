@@ -5,6 +5,7 @@ import { DRAWING } from "./icon";
 import { closeCircle, songIconBox, type SearchBarLook } from "./landing/settings";
 import type { useWheelLayout } from "./landing/useWheelLayout";
 import { titleInkDrop, type SongTop } from "./song-top";
+import { TitleWords } from "./TitleWords";
 import { useTitleFit } from "./useTitleFit";
 
 /**
@@ -69,13 +70,13 @@ export function SongTitle({ title, top, titleRef, style }: { title: string; top:
   if (top === "between")
     return (
       <h1 style={{ ...drop, ...style }} ref={titleRef} className="mt-[calc(var(--head-top)_+_var(--ink-drop)_+_8px)] font-serif text-[40px] leading-[1.24] font-medium [text-box:trim-start_cap_alphabetic] text-white phone:mt-[calc(var(--head-top)_+_var(--corner-box,40px)*13/32_-_0.56em)] phone:text-[length:var(--title-fit,25px)] phone:text-balance phone:[text-box:normal]">
-        {title}
+        <TitleWords text={title} />
       </h1>
     );
   if (centred)
     return (
       <h1 style={{ ...drop, ...style }} ref={titleRef} className="mt-[calc(var(--head-top)_+_var(--ink-drop)_+_0.2em)] font-serif text-[40px] leading-[1.24] font-medium text-balance [text-box:trim-start_cap_alphabetic] text-white phone:text-[length:var(--title-fit,25px)]">
-        {title}
+        <TitleWords text={title} />
       </h1>
     );
   return (
@@ -84,26 +85,34 @@ export function SongTitle({ title, top, titleRef, style }: { title: string; top:
       ref={titleRef}
       style={{ ...(top === "below" ? { marginTop: "calc(var(--head-top) + var(--corner-box, 40px) * 13 / 16 + 20px)" } : {}), ...style }}
     >
-      {title}
+      <TitleWords text={title} />
     </h1>
   );
 }
 
+/** The artist's line under the title, for each top (the song page's, and SongTitleProbe's). */
+export const songArtistClass = (flanked: boolean) => (flanked ? "mt-2 text-[24px] leading-normal text-white phone:text-[16px]" : "mt-1 text-[24px] text-white phone:text-[21px]");
+
 /**
- * The song page's title laid out unseen, where and as the page will lay it (`top`, the corner buttons' `box`), over
- * the landing page: so the title flying from the wheel knows where it's going at once. `titleRef`: its h1.
+ * The song page's title and artist laid out unseen, where and as the page will lay them (`top`, the corner buttons'
+ * `box`), over the landing page: so the title flying from the wheel, and its artist with it, know where they're going at
+ * once. `titleRef`: its h1; `artistRef`: the artist's text.
  */
-export function SongTitleProbe({ title, top, box, titleRef }: { title: string; top: SongTop; box: number | null; titleRef: RefObject<HTMLHeadingElement | null> }) {
+export function SongTitleProbe({ title, artist, top, box, titleRef, artistRef }: { title: string; artist: string; top: SongTop; box: number | null; titleRef: RefObject<HTMLHeadingElement | null>; artistRef: RefObject<HTMLSpanElement | null> }) {
   const { flanked, centred } = songTopKinds(top);
-  useTitleFit(titleRef, flanked ? `${top} ${title}` : null);
+  useTitleFit(titleRef, flanked ? `${top} ${title} ${box}` : null);
   return (
     <div aria-hidden className={`pointer-events-none invisible fixed inset-x-0 top-0 ${songTopVars(centred)}`} style={{ "--corner-box": box ? `${box}px` : undefined } as React.CSSProperties}>
       <header style={songHeaderPad(flanked)} className={songHeaderClass(top)}>
         <SongTitle title={title} top={top} titleRef={titleRef} />
+        <p className={songArtistClass(flanked)}>
+          <span ref={artistRef}>{artist}</span>
+        </p>
       </header>
     </div>
   );
 }
 
-/** A ref for SongTitleProbe's h1. */
+/** Refs for SongTitleProbe's h1 and artist. */
 export const useProbeRef = () => useRef<HTMLHeadingElement>(null);
+export const useProbeArtistRef = () => useRef<HTMLSpanElement>(null);
