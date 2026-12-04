@@ -33,15 +33,15 @@ export const GLASS_PARAMS: Param[] = [
   // Edge shape) still bends the rim. The values are the user's (2026-11-28; rim 0.1 on 2026-12-01); those matched to the app were blur 2,
   // hover 10, saturation 1, darken 0.86, haze 0.03, rim 0.65 and glow 0.14, with Edge width 30.
   { key: "clear", label: "Clear glass (iOS 27)", min: 0, max: 1, step: 1, value: 1 },
-  { key: "clearBlur", label: "Blur", min: 0, max: 16, step: 0.25, value: 6, unit: "px", when: "clear" },
+  { key: "clearBlur", label: "Blur", min: 0, max: 16, step: 0.25, value: 12, unit: "px", when: "clear" }, // the user's (2026-12-03; was 6)
   // Under the pointer (where there is one) a tile frosts over, easing in and out with its hover.
   { key: "clearHoverBlur", label: "Blur on hover", min: 0, max: 24, step: 0.25, value: 24, unit: "px", when: "clear" },
-  { key: "clearOpenBlur", label: "Blur on the open card", min: 0, max: 24, step: 0.25, value: 10, unit: "px", when: "clear" }, // the user's (2026-12-02; was 6)
+  { key: "clearOpenBlur", label: "Blur on the open card", min: 0, max: 24, step: 0.25, value: 12, unit: "px", when: "clear" }, // the user's (2026-12-03; 10 on 2026-12-02, 6 before)
   { key: "clearSaturate", label: "Saturation", min: 0.5, max: 1.5, step: 0.05, value: 1.5, unit: "×", when: "clear" },
-  { key: "clearDim", label: "Darken behind", min: 0.5, max: 1.2, step: 0.01, value: 1, unit: "×", when: "clear" },
+  { key: "clearDim", label: "Darken behind", min: 0.5, max: 1.2, step: 0.01, value: 0.8, unit: "×", when: "clear" }, // the user's (2026-12-03; was 1)
   // Black below zero, white above (as Fill below): over the darkened backdrop.
-  { key: "clearTint", label: "Haze (dark – light)", min: -0.5, max: 0.3, step: 0.005, value: 0.1, when: "clear" },
-  { key: "clearRim", label: "Rim light", min: 0, max: 1, step: 0.05, value: 0.2, when: "clear" }, // the user's (2026-12-02; was 0.1)
+  { key: "clearTint", label: "Haze (dark – light)", min: -0.5, max: 0.3, step: 0.005, value: 0.14, when: "clear" }, // the user's (2026-12-03; was 0.1)
+  { key: "clearRim", label: "Rim light", min: 0, max: 1, step: 0.05, value: 0, when: "clear" }, // none, the user's (2026-12-03; 0.2 on 2026-12-02, 0.1 before)
   { key: "clearGlow", label: "Glow inside the rim", min: 0, max: 0.5, step: 0.01, value: 0, when: "clear" }, // none, the user's (2026-12-02; was 0.1)
   // Canvas UI's glass on the cards (the tiles and the open card; the player keeps Liquid Glass). Its own values are
   // Tailwind's backdrop-blur-md (12px), bg-black/25 and border-white/10, nothing lifted or saturated (lift 1, saturation
