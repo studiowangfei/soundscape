@@ -8,9 +8,10 @@ import { WheelMotion } from "./motion";
 import { SearchBar, SearchBarGlass } from "./SearchBar";
 import { wheelKeyOpens, wheelOwnsKeys, type SearchBarLook } from "./settings";
 import type { SortKey } from "./sort";
+import { sweepFrames, sweepKeyframes, type SweepRow, type SweepTune, type TitleTrack } from "./sweep";
 import type { WheelLayout } from "./useWheelLayout";
 import { focusGap, rowFit, rowLook, SideSwipe, sideClaim, travelling, wheelAction, wrap, type WheelSettings } from "./wheel";
-import { CjkMedium } from "../CjkMedium";
+import { TitleWords } from "../TitleWords";
 
 type Props = {
   titles: string[];
@@ -36,11 +37,44 @@ type Props = {
   ref?: React.Ref<WheelHandle>;
 };
 
+/**
+ * The wheel's `rows` (going: SongWheel's sweep) carried onto a layer of their own, as copies, so they go on going as the
+ * page changes under them (the song page and its cards then come in with the title flying, not after the rows have gone:
+ * the user's, 2026-12-03): set as they are in a copy of the wheel's own box (its type, its depth), just over the backdrop
+ * and under any page (the song page's cards rise over them), the rows themselves hidden. Returns the copies.
+ */
+function carry(root: HTMLElement, rows: HTMLElement[]) {
+  const box = root.getBoundingClientRect();
+  const host = root.cloneNode(false) as HTMLElement;
+  for (const a of [...host.attributes]) if (a.name !== "class" && a.name !== "style") host.removeAttribute(a.name);
+  host.setAttribute("aria-hidden", "true");
+  host.inert = true;
+  Object.assign(host.style, { position: "fixed", left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`, margin: "0", zIndex: "-1", pointerEvents: "none" });
+  const copies = rows.map((el) => {
+    const c = el.cloneNode(true) as HTMLElement;
+    for (const a of [...c.attributes]) if (a.name !== "class" && a.name !== "style") c.removeAttribute(a.name);
+    c.style.setProperty("--page-fade", "1");
+    host.append(c);
+    return c;
+  });
+  document.body.append(host);
+  for (const el of rows) el.style.visibility = "hidden";
+  return copies;
+}
+
 export type WheelHandle = {
   /** Spin to a random song, 2 to 15 songs on. */
   roll: () => void;
   /** On to the next song, as the ↓ key does (the page turning it by itself: not told to onUser). */
   step: () => void;
+  /**
+   * The rows round the centred one sweep out of the window (`way` "out", opening a song: those above it up, those below
+   * down, keeping clear of its title flying, `title`) or back in from beyond its edges ("in", back from one; held there
+   * till `delay` ms), from the inside out (sweep.ts; Tune → Title move's `tune`), as they are, not fading; or, in a new
+   * order, in from only `reach` px out, fading in as they come. Going, they go on a layer of their own, copies of them (carried: the page can change under them as they go). None with reduced
+   * motion. Returns how long till the last is done (ms; 0 if there are none).
+   */
+  sweep: (way: "out" | "in", delay: number, tune: SweepTune, title: TitleTrack | null, reach?: number) => number;
 };
 
 /**
@@ -284,7 +318,32 @@ export function SongWheel({ titles, index, settings, onFocus, onAim, onArrive, o
     handTurn.current = false;
     if (motion.current!.key("ArrowDown", performance.now())) kick();
   };
-  useImperativeHandle(ref, () => ({ roll, step }));
+  const sweep = (way: "out" | "in", delay: number, tune: SweepTune, title: TitleTrack | null, reach?: number) => {
+    const root = rootRef.current;
+    // With less motion asked for, none: they fade with the page.
+    if (!root || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return 0;
+    const H = window.innerHeight;
+    const centre = root.querySelector<HTMLElement>('[role="option"][aria-selected="true"]')?.getBoundingClientRect();
+    const mid = centre ? centre.top + centre.height / 2 : H / 2;
+    const inView = [...root.querySelectorAll<HTMLElement>('[role="option"]:not([aria-selected="true"])')]
+      .map((el) => ({ el, b: el.getBoundingClientRect() }))
+      .filter(({ b }) => b.bottom > 0 && b.top < H);
+    const rows = inView.map(({ b }): SweepRow => ({ top: b.top, bottom: b.bottom, side: b.top + b.height / 2 < mid ? -1 : 1 }));
+    const { ms, at, shown } = sweepFrames(rows, way, H, tune, title, reach);
+    if (!ms) return 0;
+    const els = way === "out" ? carry(root, inView.map(({ el }) => el)) : inView.map(({ el }) => el);
+    const anims = els.map((el, i) => {
+      // Its opacity as the wheel sets it (the page fading out or in doesn't fade it), times how much of it is seen (a
+      // new order's fading in); held where it starts till `delay` is up (sweepKeyframes).
+      const opacity = Number(el.style.getPropertyValue("--row-o") || 1);
+      const frames = sweepKeyframes(at[i], ms, delay, shown[i]).map(({ o, s, offset }) => ({ translate: `0 ${o}px`, opacity: opacity * s, offset }));
+      return el.animate(frames, { duration: delay + ms, easing: "linear", fill: way === "out" ? "forwards" : "backwards" });
+    });
+    // The copies gone with them.
+    if (way === "out") void Promise.allSettled(anims.map((a) => a.finished)).then(() => els[0]?.parentElement?.remove());
+    return delay + ms;
+  };
+  useImperativeHandle(ref, () => ({ roll, step, sweep }));
 
   const id = useId();
   const ticks = useSwitchTicks();
@@ -315,8 +374,9 @@ export function SongWheel({ titles, index, settings, onFocus, onAim, onArrive, o
           // what reaches past the 1-line-high box (descenders go 0.11 em below it, Chinese characters too; accents above).
           // Both sides alike, so the text stays where it is.
           ...(fit.clip ? { maxWidth: geo.maxText, overflow: "hidden", textOverflow: "ellipsis", paddingBlock: "0.25em" } : {}),
-          // Faded with the page too (globals.css --page-fade), each row by itself.
-          opacity: `calc(var(--page-fade, 1) * ${look.opacity})`,
+          // Faded with the page too (globals.css --page-fade), each row by itself (--row-o: its own, for the sweep).
+          opacity: `calc(var(--page-fade, 1) * var(--row-o))`,
+          ...({ "--row-o": look.opacity } as React.CSSProperties),
           // The focused song gets focusGap × text more room above and below; the rest keep their spacing. The text is the
           // bar's (centerSize, not Title size's): the room keeps the bar clear, and the bar keeps its size. The push is
           // made in the row's own depth on the drum, so it's scaled up to undo the perspective (3 × radius).
@@ -324,7 +384,7 @@ export function SongWheel({ titles, index, settings, onFocus, onAim, onArrive, o
           backfaceVisibility: "hidden",
         }}
       >
-        <CjkMedium text={titles[song]} />
+        <TitleWords text={titles[song]} cjkMedium />
         {ticks && <SwitchTick />}
       </div>,
     );

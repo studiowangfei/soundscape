@@ -8,10 +8,11 @@ import { savedSongScene, TunePanel } from "../backdrops/Backdrop";
 import { SEARCH_BAR_PARAMS, WHEEL_PARAMS } from "../backdrops/params";
 import { Entrance, useStage, useStageScene } from "../backdrops/Stage";
 import { TIMING } from "../backdrops/stage-model";
-import { landTitleFlight, startTitleFlight, titleReturning } from "../TitleFlight";
-import { songCornerBox, SongTitleProbe, useProbeRef } from "../SongTitle";
+import { landTitleFlight, startTitleFlight, titleReturning, titleTrack } from "../TitleFlight";
+import { useCoverSwap } from "../backdrops/cover-swap-trial"; // cover swap trial
+import { songCornerBox, SongTitleProbe, useProbeArtistRef, useProbeRef } from "../SongTitle";
 import { useSongTop } from "../useSongTop";
-import { useTitleFlightTune } from "../useTitleFlightTune";
+import { savedFlightTune, savedTitleMove, useTitleFlightTune } from "../useTitleFlightTune";
 import { coverAt } from "../cover";
 import { EmojiButton, LANDING_DICE, LANDING_DROP } from "../icon";
 import { AutoRotate } from "./AutoRotate";
@@ -74,8 +75,10 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
   // Where an opened song's title goes on its page, laid out unseen (SongTitle.tsx), so it flies there at once (open).
   const songTop = useSongTop().top;
   const titleFlight = useTitleFlightTune();
+  const coverSwap = useCoverSwap(); // cover swap trial: Tune → Covers
   const probeRef = useProbeRef();
-  const [probe, setProbe] = useState<string | null>(null);
+  const probeArtistRef = useProbeArtistRef();
+  const [probe, setProbe] = useState<{ title: string; artist: string } | null>(null);
   const wheelRef = useRef<WheelHandle>(null);
   // When the visitor last turned the wheel themselves (AutoRotate stops for a while after).
   const userAt = useRef(0);
@@ -93,9 +96,10 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
   const rest = rested ?? start ?? 0;
   const heading = aim ?? rest;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     // The order, the shuffle and the start position are only known after mount (localStorage and sessionStorage), and
-    // together, so the wheel comes up already in order.
+    // together, so the wheel comes up already in order: before the page is first drawn (a layout effect), so back from
+    // a song its rows set off sweeping in at once, not a frame or two on, when the fog's next frames may be drawing.
     const { sort: order, seed } = visitOrder();
     const mixed = shuffleSongs(catalogue, seed);
     const slug = sessionGet(LANDING_FOCUS_KEY);
@@ -106,17 +110,24 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
   }, [catalogue]);
 
   // A new order (or Shuffled chosen again: shuffled anew): the song in focus stays in focus (the wheel comes back up on
-  // it, now among other neighbours), and so does the background. The list cross-fades in turn: a still copy of the old rows fades out, then the new ones fade
-  // in (never both at once), the focused song and the bar staying put.
+  // it, now among other neighbours), and so does the background. The rows go in turn (never both at once): a still copy
+  // of the old ones fades out at once, then the new ones sweep in as they do back from a song, but from only a little way
+  // out, fading in as they come (SongWheel's sweep, as Tune → Title move sets it, Sort: rows come in from; the user's,
+  // 2026-12-03), the focused song and the bar staying put.
   const wheelBox = useRef<HTMLDivElement>(null);
   const ghostBox = useRef<HTMLDivElement>(null);
-  const crossFade = useRef(false);
+  const reordered = useRef<Animation | null>(null); // the old rows fading, a new order just chosen
   useLayoutEffect(() => {
-    if (!crossFade.current) return;
-    crossFade.current = false;
+    const fade = reordered.current;
+    if (!fade) return;
+    reordered.current = null;
+    // Held beyond the edges till the old rows have gone.
+    const wait = Math.max(0, FADE_OUT_MS - (typeof fade.currentTime === "number" ? fade.currentTime : 0));
+    const tune = savedFlightTune();
+    if ((wheelRef.current?.sweep("in", wait, tune, null, tune.sortReach) ?? 0) > 0) return;
+    // With less motion asked for, no sweep: hidden till the old rows have gone, then up to its own opacity.
     for (const row of wheelBox.current?.querySelectorAll<HTMLElement>("[data-row]:not([aria-selected='true'])") ?? []) {
-      // Hidden until the old rows have gone, then up to its own opacity.
-      row.animate([{ opacity: 0, offset: 0 }], { duration: FADE_IN_MS, delay: FADE_OUT_MS, easing: "ease-out", fill: "backwards" });
+      row.animate([{ opacity: 0, offset: 0 }], { duration: FADE_IN_MS, delay: wait, easing: "ease-out", fill: "backwards" });
     }
   }, [sort, shuffled]);
   const reorder = (next: SortKey) => {
@@ -125,8 +136,7 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
     onUser();
     const old = wheelBox.current?.querySelector("[role='listbox']");
     if (old && ghostBox.current) {
-      fadeOutCopy(old, ghostBox.current);
-      crossFade.current = true;
+      reordered.current = fadeOutCopy(old, ghostBox.current);
     }
     const mixed = reshuffle ? shuffleSongs(catalogue, reshuffleVisit()) : shuffled;
     const nextSongs = sortSongs(mixed, next);
@@ -162,7 +172,7 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
   const song: Song | null = shownSong && { title: shownSong.title, artist: shownSong.artist, cover: `/covers/${shownSong.cover.file}`, coverKind: shownSong.cover.kind };
   // The backdrop is the site's one window (backdrops/Stage.tsx): the landing's pane on it, one for the whole visit, its
   // cover changing in place as the wheel rests.
-  useStageScene(shown && song ? landingScene(song, tune.settings.fog, (arrived ?? rest) !== shown.i) : null);
+  useStageScene(shown && song ? landingScene(song, tune.settings.fog, (arrived ?? rest) !== shown.i, coverSwap.swap) : null); // cover swap trial: coverSwap
   // Drift trial (landing/drift-trial.ts): which way the cover drifts as it changes, the way the wheel went.
   const coverDrift = useTurnTune({ store: "soundscape.landing.drift", title: "Cover change", spec: COVER_CHANGE_DRIFT });
   const lastShown = useRef<number | null>(null);
@@ -188,9 +198,12 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
   // and buttons fade out before the page goes over.
   const stage = useStage();
   // Back from a song with its title flying back into the wheel (TitleFlight.tsx): the wheel's centred title is held back
-  // (globals.css [data-title-returning]) until the copy lands on it, once the page has come up (its entrance over).
+  // (globals.css [data-title-returning]) until the copy lands on it, once the page has come up (its entrance over). The
+  // page comes up at once then, its wheel's other rows sweeping in, rather than partway into the cover's move: the title
+  // is nearly there by the time this page is (the user's, 2026-12-03).
   const [returning, setReturning] = useState(() => titleReturning());
-  const [returnAt] = useState(() => stage.entranceDelay() + TIMING.entrance + 50);
+  const [cameBack] = useState(() => returning !== null);
+  const [returnAt] = useState(() => (cameBack ? 0 : stage.entranceDelay()) + TIMING.entrance + 50);
   useEffect(() => {
     if (!returning) return;
     let live = true;
@@ -198,7 +211,7 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
     const meet = window.setTimeout(() => {
       const row = document.querySelector<HTMLElement>('[data-wheel] [role="option"][aria-selected="true"]');
       const title = songs.find((s) => s.slug === returning)?.title;
-      if (!row || !title || !landTitleFlight(returning, row, title, () => {}, show)) show();
+      if (!row || !title || !landTitleFlight(returning, [{ el: row, text: title }], () => {}, show)) show();
     }, returnAt);
     const anyway = window.setTimeout(show, returnAt + 6000); // should it never land (a slow flight, Tune → Title move, can take 4s and more)
     return () => {
@@ -207,6 +220,16 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
       clearTimeout(anyway);
     };
   }, [returning, returnAt, songs]);
+  // Back from a song with its title flying (Tune → Title move), the wheel's other rows sweep back in from beyond the
+  // window's edges as the page comes up (SongWheel's sweep), once the wheel's there.
+  const [sweepIn] = useState(() => stage.lastMode() === "song" && savedTitleMove() === "fly");
+  const [enterAt] = useState(() => performance.now() + (cameBack ? 0 : stage.entranceDelay()));
+  const sweptIn = useRef(false);
+  useLayoutEffect(() => {
+    if (!sweepIn || sweptIn.current || start === null || !wheelRef.current) return;
+    const t = savedFlightTune();
+    if (wheelRef.current.sweep("in", Math.max(0, enterAt - performance.now()), t, null) > 0) sweptIn.current = true;
+  });
   const [leaving, setLeaving] = useState(false);
   const gone = useRef(false);
   useEffect(() => {
@@ -229,10 +252,23 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
     // Its title flies to the song page (Tune → Title move), off the wheel at once: the page's title laid out
     // unseen first (now, before the click's done), so it knows where it's going.
     const row = document.querySelector<HTMLElement>('[data-wheel] [role="option"][aria-selected="true"]');
-    if (row && titleFlight.move === "fly") {
-      flushSync(() => setProbe(s.title));
-      if (probeRef.current) startTitleFlight(s.slug, row, s.title, probeRef.current);
+    const fly = titleFlight.move === "fly";
+    if (row && fly) {
+      flushSync(() => setProbe({ title: s.title, artist: s.artist }));
+      if (probeRef.current && probeArtistRef.current)
+        startTitleFlight(
+          s.slug,
+          [{ el: row, text: s.title }],
+          [
+            { el: probeRef.current, text: s.title },
+            { el: probeArtistRef.current, text: s.artist, whole: true },
+          ],
+        );
     }
+    // The wheel's other rows sweep out of the window, rather than fading, keeping clear of the title as it flies, carried
+    // over the page change (SongWheel's sweep): the page goes over as it would without them, so the song page's cards
+    // come in with the title (the user's, 2026-12-03), the rows going on over it.
+    if (fly) wheelRef.current?.sweep("out", 0, savedFlightTune(), titleTrack());
     setLeaving(true);
     void Promise.all([moving, new Promise((r) => window.setTimeout(r, TIMING.landingExit))]).then(() => !gone.current && router.push(url));
   };
@@ -248,7 +284,7 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
       {/* Everything on the page fades up as it arrives (partway into the cover's move, coming from a song), and out on
           the way to one: each piece by itself (--page-fade, globals.css), so the search bar's glass stays glass all the
           while. */}
-      <Entrance className="absolute inset-0" holdsGlass>
+      <Entrance className="absolute inset-0" holdsGlass now={cameBack}>
         <div className={`absolute inset-0 transition-[scale] duration-200 ease-out ${leaving ? "page-leaving pointer-events-none scale-[0.98]" : ""}`}>
           <div ref={wheelBox} className="absolute inset-x-0 top-1/2 -translate-y-1/2">
             {/* The old order's rows fading out after a new one is chosen (filled in by fadeOutCopy, not React). */}
@@ -285,7 +321,7 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
           <AutoRotate wheel={wheelRef} ready={start !== null && !leaving} song={rest} preview={songs[rest].preview} userAt={userAt} />
         </div>
       </Entrance>
-      {probe !== null && <SongTitleProbe title={probe} top={songTop} box={songCornerBox(layout, look, icons.glass).box} titleRef={probeRef} />}
+      {probe !== null && <SongTitleProbe title={probe.title} artist={probe.artist} top={songTop} box={songCornerBox(layout, look, icons.glass).box} titleRef={probeRef} artistRef={probeArtistRef} />}
 
       {TUNING && (
         <TunePanel
@@ -299,6 +335,7 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
             ...(icons.glass ? [barGlass] : []),
             coverDrift.section, // drift trial
             titleFlight.section, // the title flying to the song page and back, or fading in
+            coverSwap.section, // cover swap trial
           ]}
           onReset={tune.reset}
         />
@@ -307,26 +344,29 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
   );
 }
 
-/** A new order: how long the old list takes to fade out, and then the new one to fade in, ms. */
+/** A new order: how long the old list takes to fade out, ms, and then (with less motion asked for, not sweeping) the new
+ * one to fade in. */
 const FADE_OUT_MS = 160;
 const FADE_IN_MS = 220;
 
 /**
  * Puts a still copy of the wheel `listbox` into `into` and fades it out: its rows only, without the bar or the focused
- * song (the new wheel shows the same song in the same place), inert. A copy still fading from before goes at once.
+ * song (the new wheel shows the same song in the same place), inert, each where it is now (should it be sweeping or
+ * fading in still: animations aren't copied). A copy still fading from before goes at once. Returns its fading.
  */
 function fadeOutCopy(listbox: Element, into: HTMLElement) {
   into.replaceChildren();
+  const rows = [...listbox.children] as HTMLElement[];
   const copy = listbox.cloneNode(true) as HTMLElement;
   for (const attr of ["id", "role", "tabindex", "aria-label", "aria-activedescendant", "data-backdrop-ui"]) copy.removeAttribute(attr);
-  for (const child of [...copy.children] as HTMLElement[]) {
-    if (!child.hasAttribute("data-row") || child.getAttribute("aria-selected") === "true") child.remove();
-    else {
-      for (const attr of ["id", "role", "aria-selected", "aria-setsize", "aria-posinset", "data-row"]) child.removeAttribute(attr);
-      child.style.pointerEvents = "none";
-    }
-  }
+  ([...copy.children] as HTMLElement[]).forEach((child, n) => {
+    if (!child.hasAttribute("data-row") || child.getAttribute("aria-selected") === "true") return child.remove();
+    for (const attr of ["id", "role", "aria-selected", "aria-setsize", "aria-posinset", "data-row"]) child.removeAttribute(attr);
+    const now = getComputedStyle(rows[n]);
+    Object.assign(child.style, { pointerEvents: "none", translate: now.translate, opacity: now.opacity });
+  });
   into.append(copy);
   const fade = copy.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_OUT_MS, easing: "ease-in", fill: "forwards" });
   fade.onfinish = () => copy.remove();
+  return fade;
 }

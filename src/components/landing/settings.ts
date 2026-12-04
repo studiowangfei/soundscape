@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { defaults, PARAMS, SEARCH_BAR_PARAMS, WHEEL_PARAMS, type Param, type Params } from "../backdrops/params";
 import type { LoadedArt, Song } from "../backdrops/art";
 import { WINDOW_SEED } from "../backdrops/fog-render";
+import { landingLayout } from "../backdrops/cover-swap-trial";
 import type { Scene } from "../backdrops/stage-model";
 import type { WheelSettings } from "./wheel";
 
@@ -15,8 +16,10 @@ const SONG_PAGES_STORE = "soundscape.backdrop.params";
 export type LandingSettings = { fog: Params; wheel: Params; bar: Params };
 
 /** Where the landing page's Fog looks different from the song pages' (as tuned on 2026-11-11; on 2026-12-02 a wider
- * wipe and slower thickening, and kept as it was where the song pages' changed: mist, thickest fog, zoom). */
-const LANDING_FOG: Params = { density: 0.3, opacity: 0.1, drops: 0.4, refraction: 3, brush: 98, thicken: 120, thickMax: 0.7, dripEvery: 60, dripFade: 90, edgeSoft: 0, brightness: 0.6, glow: 0.3, zoom: 20, zoomSecs: 15 };
+ * wipe and slower thickening, and kept as it was where the song pages' changed: mist, thickest fog, zoom; on 2026-12-03
+ * no mist, a softer brighter bloom, a lighter even tint and the song pages' wipe: was density 0.3, opacity 0.1, blur 4,
+ * bloom 0.5, brush 98, thicken 120, brightness 0.6, tint 0.7, tint far 0.1). */
+const LANDING_FOG: Params = { density: 0, opacity: 0, blur: 8, bloom: 0.8, drops: 0.4, refraction: 3, brush: 76, thicken: 90, thickMax: 0.7, dripEvery: 60, dripFade: 90, edgeSoft: 0, brightness: 0.7, glow: 0.3, tint: 0.35, tintFar: 0.35, zoom: 20, zoomSecs: 15 };
 
 /** No finger-written title on this page (the titles are on the wheel); its own Fog defaults. */
 export const LANDING_FOG_SPECS: Param[] = PARAMS.fog
@@ -27,8 +30,8 @@ export const LANDING_FOG_SPECS: Param[] = PARAMS.fog
  * The landing page's scene on the backdrop stage, its one window with `song`'s cover behind: Landing shows it, and a song
  * page asks for it ahead as it closes. `hold`: keep the cover that's up (the wheel is passing other songs).
  */
-export function landingScene(song: Song, fog: Params, hold = false): Scene {
-  return { mode: "landing", key: "landing", song, variant: "fog", params: { ...fog, text: 0 }, layout: "fill", seed: WINDOW_SEED, hold };
+export function landingScene(song: Song, fog: Params, hold = false, swap = false): Scene {
+  return { mode: "landing", key: "landing", song, variant: "fog", params: { ...fog, text: 0 }, layout: landingLayout(swap), seed: WINDOW_SEED, hold }; // cover swap trial (was "fill")
 }
 
 /** The landing page's Fog settings before any tuning. */
