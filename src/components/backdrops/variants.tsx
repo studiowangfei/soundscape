@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { beadBox, beadsCarry, toBeads, trailStrip, type BeadBox } from "./beads";
 import { drawBlurred } from "./canvas-blur";
-import { backdropSize, BG, softCut, centredDropScale, coverFrame, edgeBleed, fillDropScale, fitCanvas, holdTransform, pushInAnimation, rgb, sampleSquare, zoomAt, zoomOrigin, type Layout, type LoadedArt, type Song } from "./art";
+import { backdropSize, BG, softCut, centredDropScale, coverFrame, edgeBleed, fillDropScale, fitCanvas, holdTransform, paneScale, pushInAnimation, rgb, sampleSquare, zoomAt, zoomOrigin, type Layout, type LoadedArt, type Song } from "./art";
 import { coarseNow, phoneNow, wideNow } from "../env";
 import { claim, giveBack, HOLD_MS, HOLD_SLOP, release, FOG_PLAYED } from "../gesture";
 import { haptic } from "../haptics";
 import { landingDrift } from "../landing/drift-trial";
+import { LANDING_SOFT, landingSides, type Sides } from "./cover-swap-trial";
 import { touchIntent, type TouchPoint } from "../paging";
 import { dripAt, dripFront, dripProgress, dripSpot, dripStretch, newDrip, newFall, oneInThree, pathDrops, inRunsWay, segmentDistance, showsToRun, sweepRadii, TRAIL_SOFT, trailHalf, trailTop, wipedAway, type Drip } from "./drip";
 import { marksNear } from "./fading";
@@ -610,7 +611,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
     const instant = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     // Drift trial (landing/drift-trial.ts): the landing page's old picture drifts away as it fades, the new one, solid
     // under it, comes in from the other side (its reflection filling the strip of window ahead of it).
-    const drift = layout === "fill" && !instant ? landingDrift.next : 0;
+    const drift = wordmark && !instant ? landingDrift.next : 0; // cover swap trial (was layout === "fill": the landing page, which has the wordmark)
     landingDrift.next = 0;
     if (drift) {
       wrap.style.transition = "none";
@@ -632,7 +633,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       if (token !== thawToken.current || frozen.current) return;
       for (const c of Array.from(wrap.children) as HTMLCanvasElement[]) c.width = c.height = 0; // free the copies
     }, instant ? 0 : 650);
-  }, [layout]);
+  }, [wordmark]); // cover swap trial (was [layout])
 
   /** Draws the title and artist as if written with a fingertip on the fogged glass (see fingerWriting()). */
   const { text, font, textSize, finger, textAngle, textX, textY, textDrips, dripWidth, spacing } = p;
@@ -802,13 +803,12 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       const dpr = window.devicePixelRatio || 1;
       sized.current = { W, H, dpr, wide: wideNow() };
       const f = coverFrame(W, H, layout, sized.current.wide);
-      // Full screen: no edge bleed (the cover already fills the window), at most ~1600 px a side, and droplets drawn to
-      // look as they do on song pages. Touch screens (phones, tablets) render the soft fog at most 1 px per CSS px: a
-      // third of the pixels of a 1.5× pane, so far less memory and work, and it still reads as mist.
-      const qMax = coarseNow() ? 1 : 1.5;
-      const q = f.fill ? Math.min(qMax, dpr, 1600 / f.side) : Math.min(qMax, dpr);
-      const coverPx = Math.round(f.side * q);
+      // Full screen: no edge bleed (the cover already fills the window) and droplets drawn to look as they do on song
+      // pages. How sharp: paneScale (the landing page's, which has the wordmark, kept small enough not to hold up its
+      // wheel).
       const edge = edgeBleed(f, H, bleed); // CSS px: the fogged pane runs this far past the cover and fades out
+      const q = paneScale(f, edge, dpr, coarseNow(), wordmark);
+      const coverPx = Math.round(f.side * q);
       const pad = Math.round(edge * q);
       const size = coverPx + 2 * pad;
       const span = f.side + 2 * edge;
@@ -818,7 +818,8 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       // The centred cover's pane is bigger than the one beside the content: its droplets are drawn to look the same
       // too.
       const params = f.fill ? fillParams(tuned, fillDropScale(W, H, bleed)) : f.centred ? fillParams(tuned, centredDropScale(f, W, H, bleed)) : tuned;
-      const src = padCover(art.img, coverPx, pad, edgeSoft * q);
+      const sides = wordmark ? landingSides(f) : null; // cover swap trial (the landing page, which has the wordmark)
+      const src = padCover(art.img, coverPx, pad, sides ? LANDING_SOFT * coverPx : edgeSoft * q, sides);
       // Render off the main thread; what's on screen stays, drops still running, until the new panes arrive (a newer
       // build drops this one). Once the pane has thickened, a new cover waits for its thick pane too, so the fog doesn't
       // thin out while that's on its way.
@@ -1202,7 +1203,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       if (!e.isPrimary || hold || wiping !== null || !locate(e)?.inside) return;
       noSelect(true); // a held finger mustn't start selecting the title instead
       const id = e.pointerId;
-      const pace = layout !== "fill" && !(e.target instanceof Element && e.target.closest("[data-wipe-hold]")) && fits();
+      const pace = !wordmark /* cover swap trial (was layout !== "fill": not the landing page) */ && !(e.target instanceof Element && e.target.closest("[data-wipe-hold]")) && fits();
       // Timed from the touch itself (its timestamp), not from when the page got round to handling it.
       const due = e.timeStamp + HOLD_MS;
       const timer = window.setTimeout(() => hold?.id === id && begin(hold), Math.max(0, due - performance.now()));
@@ -1276,7 +1277,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       root.style.cursor = "";
       noSelect(false);
     };
-  }, [compose, endDrip, paintGrown, p.brush, p.softness, p.tapDrip, layout]);
+  }, [compose, endDrip, paintGrown, p.brush, p.softness, p.tapDrip, wordmark]); // cover swap trial (was layout)
 
   // Fog creeping back over the wipes in `refog` seconds (0 = never), with no visible steps (see FadingLayer).
   useEffect(() => {
@@ -2361,20 +2362,21 @@ export function feather(o: CanvasRenderingContext2D, wide: boolean, size: number
  * edges stretched outward and heavily blurred (the blur dissolves the stretch streaks), and the crisp cover fades
  * into it over its outer `soft` px, so focus falls off gradually instead of stopping at the cover's edge.
  */
-function padCover(img: HTMLImageElement, coverPx: number, pad: number, soft: number) {
+function padCover(img: HTMLImageElement, coverPx: number, pad: number, soft: number, sides: Sides | null = null) {
   const cover = document.createElement("canvas");
   cover.width = cover.height = coverPx;
   cover.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(sampleSquare(img, coverPx)), coverPx, coverPx), 0, 0);
   const size = coverPx + 2 * pad;
-  return padSquare(cover, pad, soft).getContext("2d")!.getImageData(0, 0, size, size).data;
+  return padSquare(cover, pad, soft, sides).getContext("2d")!.getImageData(0, 0, size, size).data;
 }
 
 /**
  * padCover's margin, for any square picture (a canvas, `cover.width` px a side, which is changed: its outer band is
  * faded): the picture with a `pad`-px margin round it, its edges stretched outward and heavily blurred, the crisp
- * picture fading into it over its outer `soft` px. The backdrop stage gives the moving cover the same margin.
+ * picture fading into it over its outer `soft` px. The backdrop stage gives the moving cover the same margin. `sides`
+ * (cover swap trial): only those sides fade, eased in.
  */
-export function padSquare(cover: HTMLCanvasElement, pad: number, soft: number): HTMLCanvasElement {
+export function padSquare(cover: HTMLCanvasElement, pad: number, soft: number, sides: Sides | null = null): HTMLCanvasElement {
   const coverPx = cover.width;
   const cc = cover.getContext("2d")!;
   const size = coverPx + 2 * pad;
@@ -2400,7 +2402,23 @@ export function padSquare(cover: HTMLCanvasElement, pad: number, soft: number): 
   drawBlurred(o, ext, { x: 0, y: 0, w: size, h: size }, { x: 0, y: 0, w: size, h: size }, Math.max(6, pad * 0.35));
   // The crisp cover, its outer band faded so it melts into the blurred margin.
   const s = Math.min(coverPx / 2, soft) / coverPx;
-  if (s > 0) {
+  if (s > 0 && sides) {
+    // Cover swap trial: just these sides, eased (smoothstep), so the fade has no edge of its own.
+    cc.globalCompositeOperation = "destination-in";
+    for (const horizontal of [true, false]) {
+      const [a, b] = horizontal ? [sides.l, sides.r] : [sides.t, sides.b];
+      if (!a && !b) continue;
+      const g = horizontal ? cc.createLinearGradient(0, 0, coverPx, 0) : cc.createLinearGradient(0, 0, 0, coverPx);
+      for (let i = 0; i <= 8; i++) {
+        const t = i / 8;
+        const k = t * t * (3 - 2 * t);
+        g.addColorStop(t * s, `rgba(0,0,0,${a ? k : 1})`);
+        g.addColorStop(1 - t * s, `rgba(0,0,0,${b ? k : 1})`);
+      }
+      cc.fillStyle = g;
+      cc.fillRect(0, 0, coverPx, coverPx);
+    }
+  } else if (s > 0) {
     cc.globalCompositeOperation = "destination-in";
     for (const horizontal of [true, false]) {
       const g = horizontal ? cc.createLinearGradient(0, 0, coverPx, 0) : cc.createLinearGradient(0, 0, 0, coverPx);

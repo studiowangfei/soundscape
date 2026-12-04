@@ -9,6 +9,7 @@ import { Fog, type V } from "./variants";
 import { TUNING } from "../tuning";
 import { tunedValuesText } from "../tuned-values";
 import { COVER_PLACE_STORE, readCoverPlace, sceneLayout, type CoverPlace } from "../song-top";
+import { readCoverSwap } from "./cover-swap-trial";
 
 /**
  * A style offered only in Tune (tune-variants.tsx), loaded when picked while developing. The deployed site never shows
@@ -62,8 +63,8 @@ export function readBackdropParams(): AllParams {
  * A song page's scene on the backdrop stage: SongView shows it, and the landing page asks for it ahead as a song opens.
  * `place`: where its cover sits (Tune → Song page → Cover, song-top.ts).
  */
-export function songScene(slug: string, song: Song, variant: VariantKey, params: Params, place: CoverPlace): Scene {
-  return { mode: "song", key: `${slug}|${variant}`, song, variant, params, layout: sceneLayout(variant, place) };
+export function songScene(slug: string, song: Song, variant: VariantKey, params: Params, place: CoverPlace, swap = false): Scene {
+  return { mode: "song", key: `${slug}|${variant}`, song, variant, params, layout: sceneLayout(variant, place, swap) }; // cover swap trial: swap
 }
 
 /** Where the song pages' cover sits, as remembered in this browser (browser only; blocked storage: the default). */
@@ -78,7 +79,7 @@ function readSavedCoverPlace(): CoverPlace {
 /** The scene the song page will show, with the style, settings and cover placement it will read (browser only). */
 export const savedSongScene = (slug: string, song: Song) => {
   const variant = readVariant();
-  return songScene(slug, song, variant, readBackdropParams()[variant], readSavedCoverPlace());
+  return songScene(slug, song, variant, readBackdropParams()[variant], readSavedCoverPlace(), readCoverSwap()); // cover swap trial: readCoverSwap
 };
 
 /** The backdrop style: the shipped one; while developing, the one chosen and remembered, with the number keys as shortcuts. */
@@ -173,14 +174,47 @@ export function BackdropSwitcher({ value, onChange, params, onParam, onReset, le
 /** A headed group in the Tune panel. A group with its own `onReset` shows a Reset; the first group otherwise shows the panel's (if any). */
 export type TuneSection = { title: string; specs: Param[]; values: Params; onParam: (key: string, value: number) => void; onReset?: () => void };
 
+/** Which of Tune's groups are open, by title: for this tab (sessionStorage, so not among the tuned values Copy all
+ * tuned values hands on), on every page. */
+const OPEN_STORE = "soundscape.tuneOpen";
+function useOpenSections(): [string[], (title: string) => void] {
+  const [open, setOpen] = useState<string[]>(() => {
+    try {
+      const v = JSON.parse(sessionStorage.getItem(OPEN_STORE) ?? "[]");
+      return Array.isArray(v) ? v.filter((t) => typeof t === "string") : [];
+    } catch {
+      return [];
+    }
+  });
+  const toggle = (title: string) => {
+    const next = open.includes(title) ? open.filter((t) => t !== title) : [...open, title];
+    setOpen(next);
+    try {
+      sessionStorage.setItem(OPEN_STORE, JSON.stringify(next));
+    } catch {
+      // Blocked storage: open for now only.
+    }
+  };
+  return [open, toggle];
+}
+
+/** A chevron, down (a closed group: open it) or up (an open one: close it). */
+const Chevron = ({ up }: { up: boolean }) => (
+  <svg viewBox="0 0 16 16" className={`size-3.5 transition-transform duration-150 ${up ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M4 6l4 4 4-4" />
+  </svg>
+);
+
 /**
  * The Tune button, small and round (top left, just right of Next's dev-tools button, a 32 px circle 20 px into the
  * corner, its middle level with it; unless `className` places it elsewhere), and the panel it opens below it: the page's own picker first if it has one (`children`, e.g. the background styles), then headed groups of
  * settings (a slider, dropdown, radio buttons or switch each; see params.ts), a setting hidden while the switch it
- * depends on is off.
+ * depends on is off. Each group opens and closes by its heading and its chevron (the user's, 2026-12-03, as the panel
+ * had got long), closed at first; its Reset shows while it's open.
  */
 export function TunePanel({ sections, onReset, children, className = "top-[18px] left-[60px]", panelClassName = "max-h-[calc(100vh-8rem)]" }: { sections: TuneSection[]; onReset?: () => void; children?: React.ReactNode; className?: string; panelClassName?: string }) {
   const [tuning, setTuning] = useState(false);
+  const [open, toggle] = useOpenSections();
   return (
     <div data-backdrop-ui className={`fixed z-30 flex flex-col items-start gap-2 text-[12px] ${className}`}>
       <button
@@ -210,25 +244,36 @@ export function TunePanel({ sections, onReset, children, className = "top-[18px]
           >
             <CopyTuned />
             {children && <div className="mb-5 border-b border-white/10 pb-4">{children}</div>}
-            {sections.map((section, i) => (
-              <section key={section.title} className={i > 0 ? "mt-5 border-t border-white/10 pt-4" : ""}>
-                <div className="mb-3 flex items-baseline justify-between">
-                  <p className="font-medium text-white">{section.title}</p>
-                  {(section.onReset ?? (i === 0 ? onReset : undefined)) && (
-                    <button onClick={section.onReset ?? onReset} className="text-white/45 hover:text-white">
-                      Reset
+            {sections.map((section, i) => {
+              const shown = open.includes(section.title);
+              const reset = section.onReset ?? (i === 0 ? onReset : undefined);
+              return (
+                <section key={section.title} className={i > 0 ? "mt-3 border-t border-white/10 pt-3" : ""}>
+                  <div className={`flex items-center gap-3 ${shown ? "mb-3" : ""}`}>
+                    <button onClick={() => toggle(section.title)} aria-expanded={shown} className="flex-1 py-0.5 text-left font-medium text-white">
+                      {section.title}
                     </button>
+                    {reset && shown && (
+                      <button onClick={reset} className="text-white/45 hover:text-white">
+                        Reset
+                      </button>
+                    )}
+                    <button onClick={() => toggle(section.title)} tabIndex={-1} aria-hidden className="text-white/45 hover:text-white">
+                      <Chevron up={shown} />
+                    </button>
+                  </div>
+                  {shown && (
+                    <div className="space-y-3">
+                      {section.specs
+                        .filter((spec: Param) => shownIn(spec, section.values))
+                        .map((spec: Param) => (
+                          <Slider key={spec.key} spec={spec} value={section.values[spec.key] ?? spec.value} onChange={(v) => section.onParam(spec.key, v)} />
+                        ))}
+                    </div>
                   )}
-                </div>
-                <div className="space-y-3">
-                  {section.specs
-                    .filter((spec: Param) => shownIn(spec, section.values))
-                    .map((spec: Param) => (
-                      <Slider key={spec.key} spec={spec} value={section.values[spec.key] ?? spec.value} onChange={(v) => section.onParam(spec.key, v)} />
-                    ))}
-                </div>
-              </section>
-            ))}
+                </section>
+              );
+            })}
           </motion.div>
         )}
       </AnimatePresence>

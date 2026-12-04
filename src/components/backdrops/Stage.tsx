@@ -8,6 +8,7 @@ import { coverAt } from "../cover";
 import { wideNow } from "../env";
 import { landingFogDefaults } from "../landing/settings";
 import { coverFrame, edgeBleed, useArtwork, zoomAt, type Layout, type Song } from "./art";
+import { LANDING_SOFT, landingLayout, landingSides, readCoverSwap } from "./cover-swap-trial";
 import { VARIANTS } from "./Backdrop";
 import { defaults, PARAMS } from "./params";
 import { brighter, paintSurround, paintTint, pictureTintColours, surroundSides, tintCanvas, tintGeometry, TINT_STEP } from "./side-tint";
@@ -97,12 +98,14 @@ export function useStageScene(scene: Scene | null) {
  * element it is (a div by default), so text blended with the backdrop can fade up itself: a wrapper fading up would
  * isolate it from what's behind. `holdsGlass`: it fades up --page-fade rather than its own opacity, and what's in it
  * applies that to itself (globals.css .page-enter-var): a wrapper fading up would cut glass in it off from the page.
+ * `now`: at once, even partway into a move (the landing page with a song's title flying back into its wheel, so its
+ * wheel and buttons come in as the title arrives: the user's, 2026-12-03).
  */
-export function Entrance({ children, className = "", stayFrom, still = false, as: Tag = "div", holdsGlass = false }: { children: ReactNode; className?: string; stayFrom?: Mode; still?: boolean; as?: "div" | "p" | "span"; holdsGlass?: boolean }) {
+export function Entrance({ children, className = "", stayFrom, still = false, now = false, as: Tag = "div", holdsGlass = false }: { children: ReactNode; className?: string; stayFrom?: Mode; still?: boolean; now?: boolean; as?: "div" | "p" | "span"; holdsGlass?: boolean }) {
   const { entranceDelay, lastMode } = useStage();
   // `stayFrom`: coming from that kind of page, it's already there (a song page's player, song to song): no entrance.
   // `still`: none either (a song's title flown in from the landing wheel: TitleFlight.tsx).
-  const [delay] = useState(() => (still || (stayFrom && lastMode() === stayFrom) ? null : entranceDelay()));
+  const [delay] = useState(() => (still || (stayFrom && lastMode() === stayFrom) ? null : now ? 0 : entranceDelay()));
   return (
     <Tag className={`${delay === null ? "" : holdsGlass ? "page-enter-var" : "page-enter"} ${className}`} style={{ "--enter-delay": `${Math.round(delay ?? 0)}ms` } as React.CSSProperties}>
       {children}
@@ -222,7 +225,7 @@ export function StageProvider({ children }: { children: ReactNode }) {
       const W = box.clientWidth;
       const H = box.clientHeight;
       const wide = wideNow();
-      const layout: Layout = target === "song" ? (scene ?? lastScene.current.song)?.layout ?? "beside" : "fill";
+      const layout: Layout = target === "song" ? (scene ?? lastScene.current.song)?.layout ?? "beside" : landingLayout(readCoverSwap()); // cover swap trial (was "fill")
       const tf = coverFrame(W, H, layout, wide);
       let from: Box;
       let src: string;
@@ -250,7 +253,7 @@ export function StageProvider({ children }: { children: ReactNode }) {
         ({ fromDim, drawn, fromGlow } = turnedBackLight(Number.isFinite(filter) ? filter : lit.dim[1], Number.isFinite(glowNow) ? glowNow : lit.glow[1], m.drawn, !!m.next));
         // Turned back mid-move: the side tint goes the other way from where it's got to.
         const now = tintRef.current ? parseFloat(getComputedStyle(tintRef.current).opacity) : NaN;
-        if (m.tint) tint = { ...m.tint, from: Number.isFinite(now) ? now : m.tint.to, to: target === "song" ? 1 : 0 };
+        if (m.tint) tint = { ...m.tint, from: Number.isFinite(now) ? now : m.tint.to, to: !tf.fill ? 1 : 0 }; // cover swap trial (was target === "song")
       } else {
         const out = [...stateRef.current.panes].reverse().find((p) => p.phase === "shown" || p.phase === "entering");
         if (!out || out.scene.mode === target) return null;
@@ -273,14 +276,15 @@ export function StageProvider({ children }: { children: ReactNode }) {
       // cover grows the same margin on the way, built as the fog builds its own (padSquare) where the page left has a
       // narrower one; its edge fade goes from the page left's to exactly the fog's arriving, so nothing jumps when it
       // mists over.
-      const tgtMargin = target === "song" ? edgeBleed(tf, H, p.bleed ?? 0) / tf.side : 0;
+      const tgtMargin = !tf.fill ? edgeBleed(tf, H, p.bleed ?? 0) / tf.side : 0; // cover swap trial (was target === "song")
       let margin = srcMargin;
       if (snap && tgtMargin > srcMargin) {
         const cover = Math.round(snap.width / (1 + 2 * srcMargin));
         const inner = Math.round(srcMargin * cover);
         const square = Object.assign(document.createElement("canvas"), { width: cover, height: cover });
         square.getContext("2d")!.drawImage(snap, inner, inner, cover, cover, 0, 0, cover, cover);
-        snap = padSquare(square, Math.round(tgtMargin * cover), ((p.edgeSoft ?? 0) / tf.side) * cover);
+        const sides = target === "landing" ? landingSides(tf) : null; // cover swap trial
+        snap = padSquare(square, Math.round(tgtMargin * cover), sides ? LANDING_SOFT * cover : ((p.edgeSoft ?? 0) / tf.side) * cover, sides);
         margin = tgtMargin;
       }
       if (!snap) margin = 0;
@@ -288,7 +292,7 @@ export function StageProvider({ children }: { children: ReactNode }) {
       // Going to a song page: its side tint, made as its fog will make it but from the misted cover on its way there,
       // fades in as the cover settles beside it (the page's own mists over it). Not for another cover than this one.
       // Round a centred cover, its edges' colours in full out to the window's edges, likewise.
-      if (!tint && target === "song" && snap && !next) {
+      if (!tint && !tf.fill && snap && !next) { // cover swap trial (was target === "song")
         const cover = Math.round(snap.width / (1 + 2 * margin));
         const cols = (side: Parameters<typeof pictureTintColours>[3]) => brighter(pictureTintColours(snap!, cover, Math.round(margin * cover), side), (p.brightness ?? 1) / (drawn || 1));
         const tg = tf.centred ? null : tintGeometry(tf, W, H, edgeBleed(tf, H, p.bleed ?? 0));
@@ -386,7 +390,8 @@ export function StageProvider({ children }: { children: ReactNode }) {
 
   const top = state.panes[state.panes.length - 1];
   const mode = move?.target ?? top?.scene.mode ?? null;
-  const calm: Calm | null = mode === "song" && (move ? move.layout : top?.scene.layout) === "centred" ? "centred" : mode;
+  // cover swap trial: a song page's cover filling the window takes the centred one's shade too (was === "centred").
+  const calm: Calm | null = mode === "song" && (move ? move.layout : top?.scene.layout) !== "beside" ? "centred" : mode;
   // The cover on screen, for the player's thumbnail: a new value only when it changes, so the page isn't re-rendered.
   const { cover, turn } = screenCover(state.panes);
   const [turnId, turnFrom, turnDrift] = [turn?.id, turn?.from, turn?.drift];

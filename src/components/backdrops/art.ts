@@ -85,6 +85,20 @@ export function edgeBleed(f: { wide: boolean; fill: boolean; side: number; oy: n
 }
 
 /**
+ * How many canvas px a CSS px the fog's pane at `f` is built at, `edge` its margin round the cover (edgeBleed), on a
+ * screen of `dpr` px a CSS px, `coarse` a touch screen's: 1.5 (1 on touch screens: a third of the pixels, and it still
+ * reads as mist), never past the screen's own; a full-screen pane's cover at most 1600 px a side; and the landing
+ * page's (`landing`) centred cover's (cover swap trial) whole pane, margin and all, at most 1600 px too, as its
+ * full-screen one was: built afresh as the wheel lands on each song, at 1.5 its 2250 px held the wheel up 84–242 ms on a
+ * 2× screen, against 75–84 ms deployed (the user felt it, 2026-12-03).
+ */
+export function paneScale(f: { fill: boolean; side: number }, edge: number, dpr: number, coarse: boolean, landing: boolean) {
+  const most = Math.min(coarse ? 1 : 1.5, dpr);
+  if (f.fill) return Math.min(most, 1600 / f.side);
+  return landing ? Math.min(most, 1600 / (f.side + 2 * edge)) : most;
+}
+
+/**
  * How much smaller droplets must be drawn on a full-screen pane to look as they do on a song page's cover (plus its
  * edge bleed) in the same window: the ratio of the two panes' sizes on screen.
  */

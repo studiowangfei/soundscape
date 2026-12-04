@@ -167,29 +167,55 @@ export function paintSurround(f: { side: number; ox: number; oy: number }, cols:
   const height = Math.ceil(H / TINT_STEP);
   const data = new Uint8ClampedArray(new ArrayBuffer(width * height * 4));
   const [x0, x1, y0, y1] = [f.ox, f.ox + f.side, f.oy, f.oy + f.side];
-  const at = (s: CoverSide, a: number) => colourAlong(cols[s]!, s === "left" || s === "right" ? y0 : x0, s === "left" || s === "right" ? y1 : x1, a);
-  const has = (s: CoverSide | null): s is CoverSide => !!s && !!cols[s]?.length;
-  const colourAt = (cx: number, cy: number): RGB => {
-    const h = cx < x0 ? "left" : cx > x1 ? "right" : null;
-    const v = cy < y0 ? "above" : cy > y1 ? "below" : null;
-    if (has(h) && has(v)) {
-      // Past a corner: from the side's colour at the corner (level with the edge) to the top's or bottom's (in line
-      // with it).
-      const w = Math.atan2(Math.abs(cy - (v === "above" ? y0 : y1)), Math.abs(cx - (h === "left" ? x0 : x1))) / (Math.PI / 2);
-      const a = at(h, v === "above" ? y0 : y1);
-      const b = at(v, h === "left" ? x0 : x1);
-      return [0, 1, 2].map((k) => a[k] + (b[k] - a[k]) * w) as RGB;
-    }
-    if (has(h)) return at(h, cy);
-    if (has(v)) return at(v, cx);
-    // Under the cover (or past a side with no colours): the nearest edge that has them.
-    const near = sides.map((s) => ({ s, d: s === "left" ? cx - x0 : s === "right" ? x1 - cx : s === "above" ? cy - y0 : y1 - cy })).sort((p, q) => p.d - q.d)[0].s;
-    return at(near, near === "left" || near === "right" ? cy : cx);
-  };
+  const down = (s: CoverSide) => s === "left" || s === "right"; // its colours run down the window (else across it)
+  const at = (s: CoverSide, a: number) => colourAlong(cols[s]!, down(s) ? y0 : x0, down(s) ? y1 : x1, a);
+  const coloured = new Set(sides);
+  const has = (s: CoverSide | null): s is CoverSide => s !== null && coloured.has(s);
+  // Each side's colour at every sample row (left, right) or column (above, below), worked out once: the window was
+  // painted point by point, a quarter of a million of them, several small arrays each, in the way of the landing
+  // wheel as its cover changed (2026-12-03). The same values, so the same painting.
+  const along: Partial<Record<CoverSide, Float64Array>> = {};
+  for (const s of sides) {
+    const n = down(s) ? height : width;
+    const t = new Float64Array(n * 3);
+    for (let j = 0; j < n; j++) t.set(at(s, (j + 0.5) * TINT_STEP), j * 3);
+    along[s] = t;
+  }
+  const c = [0, 0, 0];
   for (let y = 0; y < height; y++) {
     const cy = (y + 0.5) * TINT_STEP;
+    const v = cy < y0 ? "above" : cy > y1 ? "below" : null;
     for (let x = 0; x < width; x++) {
-      const c = colourAt((x + 0.5) * TINT_STEP, cy);
+      const cx = (x + 0.5) * TINT_STEP;
+      const h = cx < x0 ? "left" : cx > x1 ? "right" : null;
+      if (has(h) && has(v)) {
+        // Past a corner: from the side's colour at the corner (level with the edge) to the top's or bottom's (in line
+        // with it).
+        const w = Math.atan2(Math.abs(cy - (v === "above" ? y0 : y1)), Math.abs(cx - (h === "left" ? x0 : x1))) / (Math.PI / 2);
+        const a = at(h, v === "above" ? y0 : y1);
+        const b = at(v, h === "left" ? x0 : x1);
+        for (let k = 0; k < 3; k++) c[k] = a[k] + (b[k] - a[k]) * w;
+      } else {
+        // Beside the cover, its edge's colour level with it; under it (or past a side with no colours), the nearest
+        // edge's that has them (the first of them, should two be as near).
+        let s: CoverSide;
+        if (has(h)) s = h;
+        else if (has(v)) s = v;
+        else {
+          s = sides[0];
+          let best = Infinity;
+          for (const q of sides) {
+            const d = q === "left" ? cx - x0 : q === "right" ? x1 - cx : q === "above" ? cy - y0 : y1 - cy;
+            if (d < best) {
+              best = d;
+              s = q;
+            }
+          }
+        }
+        const t = along[s]!;
+        const j = (down(s) ? y : x) * 3;
+        for (let k = 0; k < 3; k++) c[k] = t[j + k];
+      }
       const dither = hash(x, y, 1) + hash(x, y, 2) - 1;
       const i = (y * width + x) * 4;
       for (let k = 0; k < 3; k++) data[i + k] = Math.round(c[k] + dither);

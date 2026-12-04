@@ -84,7 +84,7 @@ export const PARAMS = {
   ],
   fog: [
     { key: "density", label: "Mist thickness", min: 0, max: 1, step: 0.02, value: 0 },
-    { key: "opacity", label: "Mist opacity", min: 0, max: 1, step: 0.02, value: 0 }, // 0, as the user tuned it (2026-12-02; was 0.1)
+    { key: "opacity", label: "Mist opacity", min: 0, max: 1, step: 0.02, value: 0.1 }, // 0.1, as the user tuned it (2026-12-03; 0 on 2026-12-02)
     { key: "blur", label: "Mist blur (half on phones)", min: 2, max: 120, step: 1, value: 4, unit: "px" },
     { key: "bloom", label: "Light bloom", min: 0, max: 1, step: 0.05, value: 0.5 },
     { key: "patchiness", label: "Patchiness", min: 0, max: 1, step: 0.05, value: 0 },
@@ -92,7 +92,7 @@ export const PARAMS = {
     { key: "dropSize", label: "Droplet size", min: 0.4, max: 2.5, step: 0.05, value: 0.75, unit: "×" },
     { key: "refraction", label: "Droplet refraction", min: 1, max: 6, step: 0.1, value: 2, unit: "×" },
     { key: "trails", label: "Drip trails", min: 0, max: 30, step: 1, value: 0 },
-    { key: "brush", label: "Wipe size", min: 10, max: 240, step: 2, value: 90, unit: "px" },
+    { key: "brush", label: "Wipe size", min: 10, max: 240, step: 2, value: 76, unit: "px" }, // the user's (2026-12-03; was 90)
     { key: "softness", label: "Wipe softness", min: 0, max: 1, step: 0.05, value: 0.5 },
     { key: "refog", label: "Fog returns (0 = never)", min: 0, max: 120, step: 1, value: 60, unit: "s" },
     // While a song is shown the pane keeps fogging up, from the settings above to the thickest fog, over `thicken`.
@@ -160,7 +160,7 @@ export const WHEEL_PARAMS: Param[] = [
   { key: "spacing", label: "Row spacing", min: 1, max: 3, step: 0.05, value: 1.75, unit: "× text" }, // the focus gap keeps the search bar (2.25 × text tall) clear; 1.75, the user's (2026-12-02; was 1.5)
   { key: "focusGap", label: "Room around the focused song", min: 0, max: 1.5, step: 0.05, value: 0.6, unit: "× text" },
   { key: "falloff", label: "Size falloff", min: 0, max: 0.2, step: 0.01, value: 0.1 },
-  { key: "dim", label: "Other songs' opacity", min: 0.1, max: 1, step: 0.05, value: 0.3 }, // the user's (2026-12-02; was 0.2)
+  { key: "dim", label: "Other songs' opacity", min: 0.1, max: 1, step: 0.05, value: 0.25 }, // the user's (2026-12-03; 0.3 on 2026-12-02, 0.2 before)
   { key: "longest", label: "Longest title width", min: 40, max: 95, step: 1, value: 80, unit: "% width" },
 ];
 
