@@ -175,7 +175,8 @@ export function GlassIcon({ glyph, size, on = false }: { glyph: Glyph; size: num
           height: size,
           translate: "-50% -50%",
           "--glass-fill": fillColor(look.fill),
-          "--glass-fill-hover": fillColor(look.fill + 0.035),
+          "--glass-fill-hover": fillColor(look.hoverFill),
+          "--hover-ms": `${look.hoverMs}ms`,
           "--glass-fallback": fallbackFilter(look),
           "--glass-fallback-hover": fallbackFilter({ ...look, frost: look.hoverFrost }),
         } as CSSProperties

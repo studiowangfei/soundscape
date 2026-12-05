@@ -182,3 +182,52 @@ export function fitTitleSize(linesAt: (px: number) => number, { from, min, lines
   for (let px = from; px > min; px--) if (linesAt(px) <= lines) return px;
   return min;
 }
+
+/**
+ * Off phones, a song page's title and artist grow with the window past SONG_TYPE_FROM px wide (a 1512 px MacBook's, where
+ * they're the size they were), up to SONG_TYPE_MAX times that: the title's 40 px to 64 px, as the wheel's titles (the
+ * user's, 2026-12-04: they looked small on bigger screens). `songType(px)`: the CSS for a size `px` at that width;
+ * `songTypeAt(px, viewW)`: what it comes to in a window `viewW` px wide.
+ */
+export const SONG_TYPE_FROM = 1512;
+export const SONG_TYPE_MAX = 1.6;
+export const songType = (px: number) => `clamp(${px}px, ${+((px * 100) / SONG_TYPE_FROM).toFixed(4)}vw, ${+(px * SONG_TYPE_MAX).toFixed(2)}px)`;
+export const songTypeAt = (px: number, viewW: number) => Math.min(px * SONG_TYPE_MAX, Math.max(px, (px * viewW) / SONG_TYPE_FROM));
+
+/**
+ * Entering a song page, Back and Share (or Close) fade in and rise CORNER_RISE px from `now` (when they can first be
+ * shown: their size comes from the wheel's measures), finishing CORNER_LEAD ms before the title comes to rest (the
+ * user's, 2026-12-04): with it flying in from the wheel, before it lands (`landsAt`, performance.now() ms; null if it
+ * isn't flying); else before its own entrance is over (globals.css page-enter, `title`: ms till its rise starts and
+ * ends, from its animation, which starts with the page, even before the page's script runs). At least CORNER_MIN_MS,
+ * and that much with the title already in place, so they never pop in (a song page comes some 0.55 s into the title's
+ * 1.1 s flight on the dev server, which leaves them a little less). Song to song (`fromSong`) they're already there, so
+ * stay; with less motion asked for (`reduced`), none. `delay` and `ms` for cornerKeyframes; null for no entrance.
+ */
+export function cornerEntrance(o: { now: number; landsAt: number | null; title: { startIn: number; endIn: number } | null; fromSong: boolean; reduced: boolean }): { delay: number; ms: number } | null {
+  if (o.fromSong || o.reduced) return null;
+  const end = o.landsAt !== null ? o.landsAt - o.now : o.title ? o.title.endIn : 0;
+  return { delay: 0, ms: Math.max(CORNER_MIN_MS, Math.round(end - CORNER_LEAD)) };
+}
+/** How long before the title comes to rest they're in place (ms). */
+export const CORNER_LEAD = 300;
+/** Leaving for the wheel, they go as they came, reversed (cornerKeyframes played backwards), over as long (ms). */
+export const cornerExitMs = (entranceMs: number | null) => Math.max(CORNER_MIN_MS, entranceMs ?? 0);
+/** How far (px) they rise: twice what the title does when it doesn't fly (page-enter's --enter-y), the user's (2026-12-04; was 8). */
+export const CORNER_RISE = 16;
+/** Their entrance's shortest (and their exit's), should the title be landing already (ms). */
+export const CORNER_MIN_MS = 200;
+
+/**
+ * Back and Share's entrance as keyframes for an animation `delay` + `ms` long, on the button: held unseen and
+ * CORNER_RISE px low through `delay` (in the keyframes: Safari starts a delayed animation late with the page busy), then
+ * easing out to seen and in place. Seen by --icon-in, which their drawings take as their opacity (an opacity on the
+ * button would cut their glass off from the page behind, and it would snap on at the end); moved by margin, not a
+ * transform (one moving under the glass drew a dark hairline round it in Chrome, as round the cards).
+ */
+export function cornerKeyframes(delay: number, ms: number): Keyframe[] {
+  const from = { "--icon-in": 0, marginTop: `${CORNER_RISE}px` };
+  const to = { "--icon-in": 1, marginTop: "0px", offset: 1 };
+  if (delay <= 0) return [{ ...from, offset: 0, easing: "ease-out" }, to];
+  return [{ ...from, offset: 0 }, { ...from, offset: delay / (delay + ms), easing: "ease-out" }, to];
+}

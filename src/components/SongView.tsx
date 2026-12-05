@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { neighbours, type NavSong, type SongLink } from "@/content/neighbours";
 import type { Entry } from "@/content/schema";
 import type { VisitorComment } from "@/content/visitors";
@@ -29,12 +29,12 @@ import { useTurnTune } from "./useTurnTune";
 import { useTypeface } from "./useTypeface";
 import { BarPane, GlyphSvg, useIconsTune } from "./GlassIcon";
 import { glyphSize, type Glyph } from "./icon-style";
-import { songShare } from "./song-top";
+import { cornerEntrance, cornerExitMs, cornerKeyframes, songShare } from "./song-top";
 import { useSongTop } from "./useSongTop";
 import { savedTitleMove, useTitleFlightTune } from "./useTitleFlightTune";
 import { useTitleFit } from "./useTitleFit";
-import { songArtistClass, SongTitle, songCornerBox, songHeaderClass, songHeaderPad, songTopKinds, songTopVars } from "./SongTitle";
-import { flyBackToWheel, landTitleFlight, startTurnFlight, titleFlying, type Line } from "./TitleFlight";
+import { songArtistClass, SongTitle, songCornerBox, songHeaderClass, songHeaderStyle, songTopKinds, songTopVars } from "./SongTitle";
+import { flyBackToWheel, landTitleFlight, startTurnFlight, titleFlying, titleLandsAt, type Line } from "./TitleFlight";
 import { useCoverSwap } from "./backdrops/cover-swap-trial"; // cover swap trial
 
 /**
@@ -141,6 +141,30 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
   }, [flying, sized, held, turnIn, turnedIn, entry.slug, entry.title, entry.artist]);
   // (Hidden by visibility: the hand-over fades them in from unseen to their own opacity.)
   const titleHidden = flying ? { visibility: "hidden" as const } : undefined;
+  // Entering from the wheel (or by the song's address), Back and Share (or Close) fade in and rise, finishing as the
+  // title comes to rest: with it flying, as it lands; else with its own entrance (song-top.ts cornerEntrance, the
+  // user's, 2026-12-04). From when they can first be shown (their size comes from the wheel's measures). Song to song
+  // they stay where they are (asked as the page arrives, as the title's entrance is).
+  const [fromSong] = useState(() => stage.lastMode() === "song");
+  const corners = useRef<HTMLElement[]>([]);
+  const corner = (el: HTMLElement | null) => {
+    if (el && !corners.current.includes(el)) corners.current.push(el);
+  };
+  const cornersIn = useRef(false);
+  const cornersMs = useRef<number | null>(null); // how long their entrance took, for their exit
+  useLayoutEffect(() => {
+    if (!sized || cornersIn.current) return;
+    cornersIn.current = true;
+    const t = cornerEntrance({ now: performance.now(), landsAt: flewIn ? titleLandsAt(entry.slug) : null, title: entranceLeft(titleRef.current?.parentElement), fromSong, reduced: window.matchMedia("(prefers-reduced-motion: reduce)").matches });
+    if (!t) return;
+    cornersMs.current = t.ms;
+    const anims = corners.current.filter((el) => el.isConnected).map((el) => el.animate(cornerKeyframes(t.delay, t.ms), { duration: t.delay + t.ms, fill: "backwards" }));
+    return () => {
+      for (const a of anims) a.cancel();
+      cornersIn.current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as they can first be shown
+  }, [sized]);
   const router = useRouter();
   const gone = useRef(false);
   useEffect(() => {
@@ -155,6 +179,7 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
   // page in the history (the gestures: Back goes to the page before the songs, not through each).
   const go = (href: string, to: "landing" | "song", next?: SongLink, how: { dir?: PageDir; replace?: boolean } = {}) => {
     if (out) return;
+    if (to === "landing") cornersOut(corners.current, cornerExitMs(cornersMs.current));
     // This page's exit, from now (BACK_EXIT, quicker back to all songs with the title flying).
     const flies = to === "landing" && titleFlight.move === "fly";
     const exited = new Promise((r) => window.setTimeout(r, flies ? BACK_EXIT : TIMING.songExit));
@@ -244,12 +269,12 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
           → Icons a circle of the search bar's glass (Tune → Search bar glass) 80% as big as its sort and arrow, and lit, swelling
           under a press, as they are (globals.css .glass-disc). */}
       {top === "close" ? (
-        <Link {...leave} aria-label="Close, back to song wheel" title="Back to song wheel" className={`${TOP_RIGHT} ${iconClass}`} style={iconStyle}>
+        <Link {...leave} ref={corner} aria-label="Close, back to song wheel" title="Back to song wheel" className={`${TOP_RIGHT} ${iconClass}`} style={iconStyle}>
           {box && <Hit size={box} />}
           {disc ? (
             <CornerIcon glyph="close" disc={disc} box={box ?? 0} />
           ) : (
-            <svg viewBox="0 0 256 256" className="size-full" fill="currentColor" aria-hidden>
+            <svg viewBox="0 0 256 256" className="size-full" fill="currentColor" aria-hidden style={{ opacity: "var(--icon-in, 1)" }}>
               <path d="M165.66,101.66,139.31,128l26.35,26.34a8,8,0,0,1-11.32,11.32L128,139.31l-26.34,26.35a8,8,0,0,1-11.32-11.32L116.69,128,90.34,101.66a8,8,0,0,1,11.32-11.32L128,116.69l26.34-26.35a8,8,0,0,1,11.32,11.32ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z" />
             </svg>
           )}
@@ -258,11 +283,11 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
         <>
           {/* The Figma's options (Tune → Song page): Back, the same way back as Close, in the top left corner, and
               Share in the top right, drawn as Close is (iOS's chevron.left and square.and.arrow.up). */}
-          <Link {...leave} aria-label="Back to song wheel" title="Back to song wheel" className={`fixed z-30 grid place-items-center ${iconClass}`} style={{ ...iconStyle, top: cornerTop, left: cornerSide("left") }}>
+          <Link {...leave} ref={corner} aria-label="Back to song wheel" title="Back to song wheel" className={`fixed z-30 grid place-items-center ${iconClass}`} style={{ ...iconStyle, top: cornerTop, left: cornerSide("left") }}>
             {box && <Hit size={box} />}
             <CornerIcon glyph="back" disc={disc} box={box ?? 0} />
           </Link>
-          <button type="button" onClick={share} aria-label="Share this song" title="Share" className={`fixed z-30 grid cursor-pointer place-items-center ${iconClass}`} style={{ ...iconStyle, top: cornerTop, right: cornerSide("right") }}>
+          <button type="button" ref={corner} onClick={share} aria-label="Share this song" title="Share" className={`fixed z-30 grid cursor-pointer place-items-center ${iconClass}`} style={{ ...iconStyle, top: cornerTop, right: cornerSide("right") }}>
             {box && <Hit size={box} />}
             <CornerIcon glyph="share" disc={disc} box={box ?? 0} />
             <span aria-live="polite" className={`pointer-events-none absolute top-full right-[9.375%] mt-1.5 text-[13px] whitespace-nowrap text-white/80 transition-opacity ${copied ? "" : "opacity-0"}`}>
@@ -288,7 +313,7 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
           8px at 40, below the circles' tops) on every screen, the player centred under it. Either way the lines stop
           that gap short of the buttons. On phones, a title that would wrap past two lines there is set smaller until it
           fits in two, down to 18px (useTitleFit, the user's, 2026-12-02). */}
-      <header style={{ ...songHeaderPad(flanked), ...outShift }} className={`${fade} ${out ? "opacity-0" : ""} ${songHeaderClass(top)}`}>
+      <header style={{ ...songHeaderStyle(flanked), ...outShift }} className={`${fade} ${out ? "opacity-0" : ""} ${songHeaderClass(top)}`}>
         <Entrance still={flewIn || turnIn}>
           <SongTitle title={entry.title} top={top} titleRef={titleRef} style={titleHidden} />
         </Entrance>
@@ -359,6 +384,46 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
 }
 
 /**
+ * Leaving for the wheel, Back and Share (or Close: `els`) go as they came, reversed: fading out and sinking (song-top.ts
+ * cornerKeyframes played backwards) over `ms`. As copies, set where they are on a layer of their own over the next
+ * page, the buttons themselves hidden: the page changes under them 0.1 s after the press (BACK_EXIT), and they'd be
+ * cut off. None with less motion asked for.
+ */
+function cornersOut(els: HTMLElement[], ms: number) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const shown = els.filter((el) => el.isConnected && el.getBoundingClientRect().width > 0);
+  if (!shown.length) return;
+  const host = document.createElement("div");
+  host.setAttribute("aria-hidden", "true");
+  host.inert = true;
+  Object.assign(host.style, { position: "fixed", inset: "0", zIndex: "30", pointerEvents: "none" });
+  const anims = shown.map((el) => {
+    const b = el.getBoundingClientRect();
+    const copy = el.cloneNode(true) as HTMLElement;
+    for (const a of [...copy.attributes]) if (a.name !== "class" && a.name !== "style") copy.removeAttribute(a.name);
+    Object.assign(copy.style, { position: "fixed", left: `${b.left}px`, top: `${b.top}px`, right: "auto", bottom: "auto", width: `${b.width}px`, height: `${b.height}px`, margin: "0" });
+    host.append(copy);
+    el.style.visibility = "hidden";
+    return copy.animate(cornerKeyframes(0, ms), { duration: ms, direction: "reverse", fill: "forwards" });
+  });
+  document.body.append(host);
+  void Promise.allSettled(anims.map((a) => a.finished)).then(() => host.remove());
+}
+
+/**
+ * What's left of an entrance (globals.css page-enter) running on `el`: ms till its rise starts (below zero once it has)
+ * and till it's over. Null if none is running.
+ */
+function entranceLeft(el: Element | null | undefined): { startIn: number; endIn: number } | null {
+  const a = el?.getAnimations().find((x) => x instanceof CSSAnimation && x.animationName.startsWith("page-enter"));
+  const t = a?.effect?.getComputedTiming();
+  if (!t || t.localTime === null || t.localTime === undefined) return null;
+  const local = Number(t.localTime);
+  const end = Number(t.endTime);
+  return local < end ? { startIn: (t.delay ?? 0) - local, endIn: end - local } : null;
+}
+
+/**
  * A top button's drawing, centred in its box (`box` px): with Tune → Icons' Liquid Glass a circle of the search bar's
  * glass `disc` px across with the glyph on it (lit, swelling under a press: globals.css .glass-disc, so it must be the
  * button's own child); else the glyph in a ring as the outline icons' (13/16 of the box), in the icon colour.
@@ -366,15 +431,15 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
 function CornerIcon({ glyph, disc, box }: { glyph: Glyph; disc: number | null; box: number }) {
   if (disc)
     return (
-      <BarPane height={disc} disc className="absolute top-1/2 left-1/2" style={{ width: disc, height: disc, translate: "-50% -50%" }}>
+      <BarPane height={disc} disc className="absolute top-1/2 left-1/2" style={{ width: disc, height: disc, translate: "-50% -50%", opacity: "var(--icon-in, 1)" }}>
         <GlyphSvg glyph={glyph} size={glyphSize(disc)} frame={disc} />
       </BarPane>
     );
   return (
-    <>
-      <span aria-hidden className="absolute inset-[9.375%] rounded-full border-[1.5px] border-current" />
+    <span aria-hidden className="absolute inset-0 grid place-items-center" style={{ opacity: "var(--icon-in, 1)" }}>
+      <span className="absolute inset-[9.375%] rounded-full border-[1.5px] border-current" />
       <GlyphSvg glyph={glyph} size={glyphSize(box * DRAWING)} frame={box * DRAWING} />
-    </>
+    </span>
   );
 }
 

@@ -4,7 +4,7 @@ import { useRef, type RefObject } from "react";
 import { DRAWING } from "./icon";
 import { closeCircle, songIconBox, type SearchBarLook } from "./landing/settings";
 import type { useWheelLayout } from "./landing/useWheelLayout";
-import { titleInkDrop, type SongTop } from "./song-top";
+import { songType, titleInkDrop, type SongTop } from "./song-top";
 import { TitleWords } from "./TitleWords";
 import { useTitleFit } from "./useTitleFit";
 
@@ -45,14 +45,23 @@ export function songCornerBox(layout: ReturnType<typeof useWheelLayout>, look: S
 export const songTopVars = (centred: boolean) =>
   `[--head-top:2.5rem] phone:[--head-top:calc(var(--corner-top)_+_var(--corner-box,40px)*3/32)] max-sm:[--corner-right:calc(max(var(--page-x),env(safe-area-inset-right))_-_var(--corner-box,40px)*3/32)] max-sm:[--corner-top:max(calc(var(--page-x)_-_var(--corner-box,40px)*3/32),calc(env(safe-area-inset-top)_+_0.5rem))] ${centred ? "wide:[--page-x:var(--head-top)]" : ""}`;
 
-/** The header's side padding: between Back and Share, the lines stop the close button's gap short of them. */
-export const songHeaderPad = (flanked: boolean): React.CSSProperties | undefined =>
-  flanked
-    ? {
-        paddingLeft: `calc(max(var(--page-x), env(safe-area-inset-left)) + var(--corner-box, 40px) * 13 / 16 + var(--close-gap))`,
-        paddingRight: `calc(max(var(--page-x), env(safe-area-inset-right)) + var(--corner-box, 40px) * 13 / 16 + var(--close-gap))`,
-      }
-    : undefined;
+/**
+ * The header's style: the title's and artist's sizes off phones, growing with the window past a 1512 px MacBook's width
+ * (song-top.ts songType: --song-title, --song-title-close for Close's and Below's bigger title, --song-artist); and its
+ * side padding: between Back and Share, the lines stop the close button's gap short of them.
+ */
+export const songHeaderStyle = (flanked: boolean) =>
+  ({
+    "--song-title": songType(40),
+    "--song-title-close": songType(48),
+    "--song-artist": songType(24),
+    ...(flanked
+      ? {
+          paddingLeft: `calc(max(var(--page-x), env(safe-area-inset-left)) + var(--corner-box, 40px) * 13 / 16 + var(--close-gap))`,
+          paddingRight: `calc(max(var(--page-x), env(safe-area-inset-right)) + var(--corner-box, 40px) * 13 / 16 + var(--close-gap))`,
+        }
+      : {}),
+  }) as React.CSSProperties;
 
 /** The header's own classes for the top (its alignment, and with Close the room beside it). */
 export const songHeaderClass = (top: SongTop) => {
@@ -69,19 +78,19 @@ export function SongTitle({ title, top, titleRef, style }: { title: string; top:
   const drop = { "--ink-drop": `${titleInkDrop(title)}em` } as React.CSSProperties;
   if (top === "between")
     return (
-      <h1 style={{ ...drop, ...style }} ref={titleRef} className="mt-[calc(var(--head-top)_+_var(--ink-drop)_+_8px)] font-serif text-[40px] leading-[1.24] font-medium [text-box:trim-start_cap_alphabetic] text-white phone:mt-[calc(var(--head-top)_+_var(--corner-box,40px)*13/32_-_0.56em)] phone:text-[length:var(--title-fit,25px)] phone:text-balance phone:[text-box:normal]">
+      <h1 style={{ ...drop, ...style }} ref={titleRef} className="mt-[calc(var(--head-top)_+_var(--ink-drop)_+_8px)] font-serif text-[length:var(--song-title,40px)] leading-[1.24] font-medium [text-box:trim-start_cap_alphabetic] text-white phone:mt-[calc(var(--head-top)_+_var(--corner-box,40px)*13/32_-_0.56em)] phone:text-[length:var(--title-fit,25px)] phone:text-balance phone:[text-box:normal]">
         <TitleWords text={title} />
       </h1>
     );
   if (centred)
     return (
-      <h1 style={{ ...drop, ...style }} ref={titleRef} className="mt-[calc(var(--head-top)_+_var(--ink-drop)_+_0.2em)] font-serif text-[40px] leading-[1.24] font-medium text-balance [text-box:trim-start_cap_alphabetic] text-white phone:text-[length:var(--title-fit,25px)]">
+      <h1 style={{ ...drop, ...style }} ref={titleRef} className="mt-[calc(var(--head-top)_+_var(--ink-drop)_+_0.2em)] font-serif text-[length:var(--song-title,40px)] leading-[1.24] font-medium text-balance [text-box:trim-start_cap_alphabetic] text-white phone:text-[length:var(--title-fit,25px)]">
         <TitleWords text={title} />
       </h1>
     );
   return (
     <h1
-      className={`font-serif text-[48px] leading-[1.24] font-medium text-white phone:text-[36px] ${top === "close" ? "[text-box:trim-start_cap_alphabetic]" : ""}`}
+      className={`font-serif text-[length:var(--song-title-close,48px)] leading-[1.24] font-medium text-white phone:text-[36px] ${top === "close" ? "[text-box:trim-start_cap_alphabetic]" : ""}`}
       ref={titleRef}
       style={{ ...(top === "below" ? { marginTop: "calc(var(--head-top) + var(--corner-box, 40px) * 13 / 16 + 20px)" } : {}), ...style }}
     >
@@ -91,7 +100,7 @@ export function SongTitle({ title, top, titleRef, style }: { title: string; top:
 }
 
 /** The artist's line under the title, for each top (the song page's, and SongTitleProbe's). */
-export const songArtistClass = (flanked: boolean) => (flanked ? "mt-2 text-[24px] leading-normal text-white phone:text-[16px]" : "mt-1 text-[24px] text-white phone:text-[21px]");
+export const songArtistClass = (flanked: boolean) => (flanked ? "mt-2 text-[length:var(--song-artist,24px)] leading-normal text-white phone:text-[16px]" : "mt-1 text-[length:var(--song-artist,24px)] text-white phone:text-[21px]");
 
 /**
  * The song page's title and artist laid out unseen, where and as the page will lay them (`top`, the corner buttons'
@@ -103,7 +112,7 @@ export function SongTitleProbe({ title, artist, top, box, titleRef, artistRef }:
   useTitleFit(titleRef, flanked ? `${top} ${title} ${box}` : null);
   return (
     <div aria-hidden className={`pointer-events-none invisible fixed inset-x-0 top-0 ${songTopVars(centred)}`} style={{ "--corner-box": box ? `${box}px` : undefined } as React.CSSProperties}>
-      <header style={songHeaderPad(flanked)} className={songHeaderClass(top)}>
+      <header style={songHeaderStyle(flanked)} className={songHeaderClass(top)}>
         <SongTitle title={title} top={top} titleRef={titleRef} />
         <p className={songArtistClass(flanked)}>
           <span ref={artistRef}>{artist}</span>

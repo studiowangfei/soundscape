@@ -52,6 +52,8 @@ type Flight = {
   host?: HTMLElement;
   /** When it left (performance.now() ms). */
   at: number;
+  /** When its springs set off (performance.now() ms): once its animations had started, a moment after `at`. */
+  flownAt?: number;
   /** When it's nearly there (performance.now() ms): NEAR of the way. */
   nearAt: number;
   /** How it flies (Tune → Title move), as set when it left. */
@@ -275,6 +277,18 @@ export function startTitleFlight(slug: string, from: Line[], to: Line[], kind: F
   return true;
 }
 
+/**
+ * When the title flying to `slug`'s page (from the wheel, or song to song) comes to rest, performance.now() ms: its
+ * last piece's wait and the spring's run (course). Null if none is flying there. The song page times Back and Share's
+ * entrance to it (song-top.ts cornerEntrance).
+ */
+export function titleLandsAt(slug: string): number | null {
+  const f = flight;
+  if (!f || f.slug !== slug || f.gone || f.kind === "close") return null;
+  const { secs, delay } = course(f);
+  return (f.flownAt ?? f.at) + Math.max(0, ...f.to.map((_, j) => delay(j))) + secs * 1000;
+}
+
 /** Whether `slug`'s title is on its way from the wheel (`kind` "open": the song page then holds its own title back), or
  * back to it ("close": the landing page does). */
 export const titleFlying = (slug: string, kind: Flight["kind"] = "open") => !!flight && flight.slug === slug && flight.kind === kind && !flight.handed && !flight.gone;
@@ -479,6 +493,7 @@ export function TitleFlightLayer() {
     void Promise.all(anims.map((x) => x.ready)).then(
       () => {
         if (!live) return;
+        fl.flownAt = performance.now();
         rests = window.setTimeout(
           () => {
             fl.settled = true;

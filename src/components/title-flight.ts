@@ -29,7 +29,7 @@ export const TITLE_FLIGHT_PARAMS: Param[] = (
     { key: "arc", label: "Arc", min: -0.5, max: 0.5, step: 0.02, value: 0 },
     { key: "sizeTiming", label: "Size timing (− first, + last)", min: -1, max: 1, step: 0.05, value: 0 },
     { key: "lineChange", label: "Line change (0 straight, 1 drop first)", min: 0, max: 1, step: 0.05, value: 0 },
-    { key: "stagger", label: "Word stagger (phones: half)", min: 0, max: 60, step: 2, value: 14, unit: "ms" },
+    { key: "stagger", label: "Word stagger (phones: half)", min: 0, max: 60, step: 2, value: 16, unit: "ms" }, // the user's (2026-12-04; was 14)
     // Song to song (the user's, 2026-12-03): how far the title and artist rise or drop, word by word, in heights of the
     // title's text; and the landing wheel's other rows sweeping out of the window and back (landing/sweep.ts), from the
     // inside out: each row's time, how long after the row nearer the centre each goes, and, coming back, the furthest
