@@ -18,8 +18,10 @@ export type LandingSettings = { fog: Params; wheel: Params; bar: Params };
 /** Where the landing page's Fog looks different from the song pages' (as tuned on 2026-11-11; on 2026-12-02 a wider
  * wipe and slower thickening, and kept as it was where the song pages' changed: mist, thickest fog, zoom; on 2026-12-03
  * no mist, a softer brighter bloom, a lighter even tint and the song pages' wipe: was density 0.3, opacity 0.1, blur 4,
- * bloom 0.5, brush 98, thicken 120, brightness 0.6, tint 0.7, tint far 0.1). */
-const LANDING_FOG: Params = { density: 0, opacity: 0, blur: 8, bloom: 0.8, drops: 0.4, refraction: 3, brush: 76, thicken: 90, thickMax: 0.7, dripEvery: 60, dripFade: 90, edgeSoft: 0, brightness: 0.7, glow: 0.3, tint: 0.35, tintFar: 0.35, zoom: 20, zoomSecs: 15 };
+ * bloom 0.5, brush 98, thicken 120, brightness 0.6, tint 0.7, tint far 0.1; on 2026-12-04, the user's, the song pages'
+ * mist blur, bloom, droplets, refraction and brightness, runs every 30 s, the tint fading less, and the first run kept at
+ * 10 s as the song pages' went to 5: was blur 8, bloom 0.8, refraction 3, every 60 s, brightness 0.7, tint far 0.35). */
+const LANDING_FOG: Params = { thicken: 90, thickMax: 0.7, dripFirst: 10, dripEvery: 30, dripFade: 90, edgeSoft: 0, tint: 0.35, tintFar: 0.5, zoom: 20, zoomSecs: 15 };
 
 /** No finger-written title on this page (the titles are on the wheel); its own Fog defaults. */
 export const LANDING_FOG_SPECS: Param[] = PARAMS.fog
@@ -116,7 +118,7 @@ export function useLandingSettings() {
 /** The Wheel group's values (percentages in the panel) as the wheel's settings; anything missing comes from the defaults. */
 export function wheelSettings(values: Params): WheelSettings {
   const p = { ...defaults(WHEEL_PARAMS), ...values };
-  return { drum: p.drum / 100, spacing: p.spacing, focusGap: p.focusGap, falloff: p.falloff, longest: p.longest / 100, dim: p.dim, titleSize: p.titleSize / 100 };
+  return { drum: p.drum / 100, spacing: p.spacing, focusGap: p.focusGap, falloff: p.falloff, longest: p.longest / 100, dim: p.dim, titleSize: p.titleSize / 100, maxSize: p.maxSize, maxTitle: p.maxTitle };
 }
 
 /**
@@ -169,19 +171,22 @@ const LINE = 60 / 48;
 
 /**
  * The bar's side padding, icon size, the gaps between text and icons, and its height (the icons or the text's line,
- * whichever is taller, plus the padding above and below), in px, at the wheel's text size `size`.
+ * whichever is taller, plus the padding above and below), in px, at the wheel's text size `size`. The line and the
+ * padding above and below are in em of `text` (the wheel's barText): the same as `size` until the titles grow past
+ * Largest size on wide screens, where the bar round them grows with them, so they're never cramped in it (the user's,
+ * 2026-12-04); the icons and the spacing at the sides keep `size`'s.
  */
-export function barParts(look: SearchBarLook, size: number, compact: boolean) {
+export function barParts(look: SearchBarLook, size: number, compact: boolean, text = size) {
   const icon = barIcon(size);
-  const inner = Math.max(icon, LINE * size);
+  const inner = Math.max(icon, LINE * text);
   return compact
     ? { padX: COMPACT_BAR.padX, icon, gap: look.phoneGap, height: inner + 2 * COMPACT_BAR.padX }
-    : { padX: look.padX * size, icon, gap: look.gap * size, height: inner + 2 * look.padY * size };
+    : { padX: look.padX * size, icon, gap: look.gap * size, height: inner + 2 * look.padY * text };
 }
 
 /** The bar's outline box, px: the title's width plus, at each end, an icon, its gap and the padding; as tall as barParts. */
-export function barBox(look: SearchBarLook, size: number, compact: boolean, titleWidth: number) {
-  const parts = barParts(look, size, compact);
+export function barBox(look: SearchBarLook, size: number, compact: boolean, titleWidth: number, text = size) {
+  const parts = barParts(look, size, compact, text);
   return { width: titleWidth + 2 * (parts.icon + parts.padX + parts.gap), height: parts.height };
 }
 
@@ -195,13 +200,15 @@ export const barOutline = (look: SearchBarLook, glass: boolean) => (glass ? "tra
  * With Tune → Icons' circles (Liquid Glass): the sort and arrow move out of the bar into glass circles as tall as it,
  * either side of a capsule round the title, as iOS sets a toolbar's buttons by its search field. The title is as far from
  * the capsule's ends as it was from the icons (barParts' gap); between each circle and the capsule, 0.15 of their height.
+ * The capsule is as tall as the title asks (barParts' `text`): taller than the circles on wide screens, where the titles
+ * grow past them; the circles stay centred beside it.
  */
 export const CIRCLE_GAP = 0.15;
-export function circleLayout(look: SearchBarLook, size: number, compact: boolean, titleWidth: number) {
+export function circleLayout(look: SearchBarLook, size: number, compact: boolean, titleWidth: number, text = size) {
   const parts = barParts(look, size, compact);
   const disc = parts.height;
   const gap = CIRCLE_GAP * disc;
-  const capsule = { width: titleWidth + 2 * parts.gap, height: parts.height };
+  const capsule = { width: titleWidth + 2 * parts.gap, height: barParts(look, size, compact, text).height };
   return { disc, gap, capsule, width: capsule.width + 2 * (gap + disc) };
 }
 

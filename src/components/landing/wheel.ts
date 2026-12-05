@@ -21,6 +21,10 @@ export type WheelSettings = {
   dim: number;
   /** The titles' size, as a multiple of the size that fits (`longest`); 1 when not given. The bar and icons keep theirs. */
   titleSize?: number;
+  /** The largest the centre size gets, px (wide screens); no cap when not given. */
+  maxSize?: number;
+  /** The largest the titles get, px (wide screens), on their own: past `maxSize` they keep growing to this; no cap when not given. */
+  maxTitle?: number;
 };
 
 /** Rows further than this from the centre are never drawn. */
@@ -29,15 +33,19 @@ const MAX_OFFSET = 12;
 /**
  * The wheel's measurements for this window: the centre text size (so the longest title, `longestAt100` px wide at
  * 100 px, plus the bar round it, `barEm` em and `barPx` px wider, spans `longest` of the width; every title uses it),
- * but never under `minSize` (see centreFloor); the row spacing; the drum's radius and the angle between rows on it;
+ * but never over `maxSize` (wide screens: it grew with the window's width, the titles, the search bar and its circles,
+ * and the emoji with it, the user's, 2026-12-04) nor under `minSize` (see centreFloor, which wins); the row spacing; the drum's radius and the angle between rows on it;
  * and `maxText`, the widest a title may be inside the bar (where the floor wins, longer titles are fitted by rowFit).
- * `textSize` is what the titles are set at (Title size × the centre size), and the rows are spaced by it; the bar, and
- * every icon on the site, are sized from `centerSize`, so they keep their size as the titles grow or shrink.
+ * `textSize` is what the titles are set at (Title size × the size that fits, never under the floor's), and the rows are
+ * spaced by it; it has a cap of its own, `maxTitle` (the user's, 2026-12-04: titles to 64 px, the bar and icons staying
+ * at 48), so on wide screens it keeps growing after the centre size stops. The bar, and every icon on the site, are
+ * sized from `centerSize`, so they keep their size as the titles grow or shrink.
  */
 export function wheelGeometry(s: WheelSettings, view: { w: number; h: number }, longestAt100: number, barEm = 0, barPx = 0, minSize = 0, textBar?: { em: number; px: number }) {
   const fit = Math.max(1, s.longest * view.w - barPx) / Math.max(1e-6, longestAt100 / 100 + barEm);
-  const centerSize = Math.max(minSize, fit);
-  const textSize = centerSize * (s.titleSize ?? 1);
+  const centerSize = Math.max(minSize, Math.min(fit, s.maxSize ?? Infinity));
+  const k = s.titleSize ?? 1;
+  const textSize = Math.max(minSize * k, Math.min(fit * k, s.maxTitle ?? Infinity));
   const pitch = s.spacing * textSize;
   const radius = (s.drum * view.h) / 2;
   // `textBar`: a bar wider than the one the size is set for (Tune → Icons' circles) takes its room from the longest
@@ -46,6 +54,13 @@ export function wheelGeometry(s: WheelSettings, view: { w: number; h: number }, 
   const maxText = Math.max(1, Math.max(s.longest, 0.92) * view.w - bar.px - bar.em * centerSize);
   return { centerSize, textSize, pitch, radius, stepDeg: (pitch / radius) * (180 / Math.PI), maxText };
 }
+
+/**
+ * What the bar's height round the title (its line, Padding top and bottom) and the room round the focused song are in em
+ * of, px, so they keep their proportion to the titles: the centre size, but past Largest size, where the titles grow on
+ * by themselves, theirs over Title size (the user's, 2026-12-04: the padding had looked cramped round them).
+ */
+export const barText = (geo: { textSize: number }, s: Pick<WheelSettings, "titleSize">) => geo.textSize / (s.titleSize ?? 1);
 
 /**
  * The smallest the centred title may be: sizing every title to fit the longest across the width makes them tiny on

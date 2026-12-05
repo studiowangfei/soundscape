@@ -144,6 +144,7 @@ function Menu({ anchor, under, value, onChange, onClose }: Props) {
           borderRadius: MENU.radius,
           "--glass-fill": fillColor(look.fill),
           "--glass-fill-hover": fillColor(look.fill + 0.035),
+          "--hover-ms": `${look.hoverMs}ms`,
           "--glass-fallback": fallbackFilter(look),
           "--glass-fallback-hover": fallbackFilter({ ...look, frost: look.hoverFrost }),
         } as React.CSSProperties

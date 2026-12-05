@@ -8,9 +8,9 @@ import { WheelMotion } from "./motion";
 import { SearchBar, SearchBarGlass } from "./SearchBar";
 import { wheelKeyOpens, wheelOwnsKeys, type SearchBarLook } from "./settings";
 import type { SortKey } from "./sort";
-import { sweepFrames, sweepKeyframes, type SweepRow, type SweepTune, type TitleTrack } from "./sweep";
+import { sweepAnimation, sweepFrames, type SweepRow, type SweepTune, type TitleTrack } from "./sweep";
 import type { WheelLayout } from "./useWheelLayout";
-import { focusGap, rowFit, rowLook, SideSwipe, sideClaim, travelling, wheelAction, wrap, type WheelSettings } from "./wheel";
+import { barText, focusGap, rowFit, rowLook, SideSwipe, sideClaim, travelling, wheelAction, wrap, type WheelSettings } from "./wheel";
 import { TitleWords } from "../TitleWords";
 
 type Props = {
@@ -332,12 +332,13 @@ export function SongWheel({ titles, index, settings, onFocus, onAim, onArrive, o
     const { ms, at, shown } = sweepFrames(rows, way, H, tune, title, reach);
     if (!ms) return 0;
     const els = way === "out" ? carry(root, inView.map(({ el }) => el)) : inView.map(({ el }) => el);
-    const anims = els.map((el, i) => {
-      // Its opacity as the wheel sets it (the page fading out or in doesn't fade it), times how much of it is seen (a
-      // new order's fading in); held where it starts till `delay` is up (sweepKeyframes).
-      const opacity = Number(el.style.getPropertyValue("--row-o") || 1);
-      const frames = sweepKeyframes(at[i], ms, delay, shown[i]).map(({ o, s, offset }) => ({ translate: `0 ${o}px`, opacity: opacity * s, offset }));
-      return el.animate(frames, { duration: delay + ms, easing: "linear", fill: way === "out" ? "forwards" : "backwards" });
+    const anims = els.flatMap((el, i) => {
+      // Its opacity as the wheel sets it, live (the page fading out or in doesn't fade it), times how much of it is seen
+      // (a new order's fading in); held where it starts till `delay` is up (sweepKeyframes). The move apart, so the
+      // compositor still runs it.
+      const { move, seen } = sweepAnimation(at[i], ms, delay, shown[i]);
+      const timing = { duration: delay + ms, easing: "linear", fill: way === "out" ? "forwards" : "backwards" } as const;
+      return [el.animate(move, timing), el.animate(seen, timing)];
     });
     // The copies gone with them.
     if (way === "out") void Promise.allSettled(anims.map((a) => a.finished)).then(() => els[0]?.parentElement?.remove());
@@ -374,13 +375,14 @@ export function SongWheel({ titles, index, settings, onFocus, onAim, onArrive, o
           // what reaches past the 1-line-high box (descenders go 0.11 em below it, Chinese characters too; accents above).
           // Both sides alike, so the text stays where it is.
           ...(fit.clip ? { maxWidth: geo.maxText, overflow: "hidden", textOverflow: "ellipsis", paddingBlock: "0.25em" } : {}),
-          // Faded with the page too (globals.css --page-fade), each row by itself (--row-o: its own, for the sweep).
-          opacity: `calc(var(--page-fade, 1) * var(--row-o))`,
+          // Faded with the page too (globals.css --page-fade), each row by itself (--row-o); while it sweeps, the page's fade
+          // set aside and its own fading in (--sweep-page, --sweep-o: sweep.ts sweepAnimation).
+          opacity: `calc(max(var(--page-fade, 1), var(--sweep-page, 0)) * var(--row-o) * var(--sweep-o, 1))`,
           ...({ "--row-o": look.opacity } as React.CSSProperties),
           // The focused song gets focusGap × text more room above and below; the rest keep their spacing. The text is the
-          // bar's (centerSize, not Title size's): the room keeps the bar clear, and the bar keeps its size. The push is
+          // bar's (barText, not Title size's): the room keeps the bar clear, growing with it on wide screens. The push is
           // made in the row's own depth on the drum, so it's scaled up to undo the perspective (3 × radius).
-          transform: `translate(-50%, calc(-50% + ${focusGap(k - pos, settings.focusGap * geo.centerSize) * (1 + (1 - Math.cos((look.angleDeg * Math.PI) / 180)) / 3)}px)) translateZ(${-geo.radius}px) rotateX(${-look.angleDeg}deg) translateZ(${geo.radius}px) scale(${look.scale})`,
+          transform: `translate(-50%, calc(-50% + ${focusGap(k - pos, settings.focusGap * barText(geo, settings)) * (1 + (1 - Math.cos((look.angleDeg * Math.PI) / 180)) / 3)}px)) translateZ(${-geo.radius}px) rotateX(${-look.angleDeg}deg) translateZ(${geo.radius}px) scale(${look.scale})`,
           backfaceVisibility: "hidden",
         }}
       >
@@ -409,7 +411,7 @@ export function SongWheel({ titles, index, settings, onFocus, onAim, onArrive, o
       style={{ height: Math.min(2 * geo.radius, view.h || 900), perspective: geo.radius * 3 }}
     >
       {/* The bar's glass goes under the titles (the centred one sits on it, sharp), the bar itself over them. */}
-      {bar && <SearchBarGlass look={bar.look} size={geo.centerSize} titleWidth={titleWidth} compact={compact} hidden={spun} />}
+      {bar && <SearchBarGlass look={bar.look} size={geo.centerSize} text={barText(geo, settings)} titleWidth={titleWidth} compact={compact} hidden={spun} />}
       {rows}
       {bar && (
         <SearchBar
@@ -417,6 +419,7 @@ export function SongWheel({ titles, index, settings, onFocus, onAim, onArrive, o
           sort={bar.sort}
           onSort={bar.onSort}
           size={geo.centerSize}
+          text={barText(geo, settings)}
           titleWidth={titleWidth}
           compact={compact}
           hidden={spun}

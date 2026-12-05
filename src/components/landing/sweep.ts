@@ -167,3 +167,17 @@ export function sweepKeyframes(at: number[], ms: number, delay: number, shown?: 
   const frames = at.map((o, f) => ({ o, s: shown?.[f] ?? 1, offset: (delay + (f / (at.length - 1)) * ms) / total }));
   return delay > 0 ? [{ ...frames[0], offset: 0 }, ...frames] : frames;
 }
+
+/**
+ * A row's sweep (sweepKeyframes) as two animations' keyframes: `move`, its translate (the compositor runs it), and
+ * `seen`: the page's fade set aside while it sweeps (--sweep-page) and how much of it is seen (--sweep-o), variables its
+ * opacity is worked out from (SongWheel; globals.css). Never its opacity itself: written into the keyframes, the grey it
+ * set off with stayed till the sweep was over, seconds after the wheel had turned it to the centre (2026-12-04).
+ */
+export function sweepAnimation(at: number[], ms: number, delay: number, shown?: number[]) {
+  const frames = sweepKeyframes(at, ms, delay, shown);
+  return {
+    move: frames.map(({ o, offset }) => ({ translate: `0 ${o}px`, offset })),
+    seen: frames.map(({ s, offset }) => ({ "--sweep-page": 1, "--sweep-o": s, offset })),
+  };
+}

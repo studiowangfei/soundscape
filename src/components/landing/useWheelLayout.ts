@@ -24,7 +24,10 @@ export function useWheelLayout(titles: string[], fontKey: string | undefined, se
     document.body.append(probe);
     const font = getComputedStyle(probe).fontFamily;
     probe.remove();
-    const measure = () => setView((v) => ({ ...v, w: window.innerWidth, h: window.innerHeight, font }));
+    // Loaded already (a song page opened from the wheel): counted as loaded now, before it's first drawn, so what's sized
+    // from it (a song page's Back and Share) is there from its first frame, not one load-promise later.
+    const loaded = document.fonts.check(`400 100px ${font}`, sample) ? 1 : 0;
+    const measure = () => setView((v) => ({ ...v, w: window.innerWidth, h: window.innerHeight, font, loads: Math.max(v.loads, loaded) }));
     measure();
     // Measure again once the typefaces have loaded (until then the fallback's widths would be measured): the titles'
     // own text, so the Chinese typeface (limited to Chinese characters) loads too.

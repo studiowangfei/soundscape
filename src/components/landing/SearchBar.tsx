@@ -11,6 +11,8 @@ import { SortMenu } from "./SortMenu";
 export type SearchBarProps = {
   /** The wheel's text size at the centre, px. */
   size: number;
+  /** What the bar's height round the title is in em of, px (the wheel's barText: the titles' size on wide screens); `size` when not given. */
+  text?: number;
   /** How wide the centred title is right now, px (it follows the wheel as it turns). */
   titleWidth: number;
   look: SearchBarLook;
@@ -36,7 +38,7 @@ export type SearchBarProps = {
  * buttons by its search field (circleLayout). The bar's glass is drawn under the wheel's titles (SearchBarGlass); the
  * circles, fully opaque (a half-opaque pane would cut their glass off from the page behind), are the buttons themselves.
  */
-export function SearchBar({ size, titleWidth, look, compact = false, hidden, sort, onSort, onGo }: SearchBarProps) {
+export function SearchBar({ size, text = size, titleWidth, look, compact = false, hidden, sort, onSort, onGo }: SearchBarProps) {
   const root = useRef<HTMLDivElement>(null);
   const funnel = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState(false);
@@ -46,7 +48,7 @@ export function SearchBar({ size, titleWidth, look, compact = false, hidden, sor
   const glass = useGlassIcons();
   const barStyle = useIconBar();
   const inBar = glass && iconsInBar(barStyle);
-  const circles = glass && !inBar ? circleLayout(look, size, compact, titleWidth) : null;
+  const circles = glass && !inBar ? circleLayout(look, size, compact, titleWidth, text) : null;
   const button = circles ? circles.disc : parts.icon;
   const icon = (opacity: number) => ({ width: button, height: button, "--icon": look.iconColor, "--icon-a": opacity }) as React.CSSProperties;
   const iconClass = `relative shrink-0 cursor-pointer text-[rgb(var(--icon))] ${glass ? "" : ICON_HOVER} ${circles ? "rounded-full" : ""} ${hidden ? "pointer-events-none" : "pointer-events-auto"}`;
@@ -69,7 +71,7 @@ export function SearchBar({ size, titleWidth, look, compact = false, hidden, sor
             { width: circles.width, height: circles.capsule.height, transform: "translate(-50%, -50%)", ...fade(hidden) }
           : {
               // The stroke is inside the outline (border-box) and the padding counts from the outline, as in the design.
-              ...barBox(look, size, compact, titleWidth),
+              ...barBox(look, size, compact, titleWidth, text),
               borderWidth: look.stroke,
               borderColor: barOutline(look, glass),
               padding: `0 ${Math.max(0, parts.padX - look.stroke)}px`,
@@ -124,12 +126,12 @@ export function SearchBar({ size, titleWidth, look, compact = false, hidden, sor
  * capsule round the title between the circles. It's drawn behind the wheel's titles, so the centred title sits on the
  * glass, sharp, rather than frosted over by it; the icons stay in front (SearchBar). Fades with the bar.
  */
-export function SearchBarGlass({ size, titleWidth, look, compact = false, hidden }: Pick<SearchBarProps, "size" | "titleWidth" | "look" | "compact" | "hidden">) {
+export function SearchBarGlass({ size, text = size, titleWidth, look, compact = false, hidden }: Pick<SearchBarProps, "size" | "text" | "titleWidth" | "look" | "compact" | "hidden">) {
   const glass = useGlassIcons();
   const barStyle = useIconBar();
   if (!glass) return null;
   const inBar = iconsInBar(barStyle);
-  const box = inBar ? barBox(look, size, compact, titleWidth) : circleLayout(look, size, compact, titleWidth).capsule;
+  const box = inBar ? barBox(look, size, compact, titleWidth, text) : circleLayout(look, size, compact, titleWidth, text).capsule;
   const faded = fade(hidden);
   return (
     <BarPane
@@ -145,7 +147,7 @@ export function SearchBarGlass({ size, titleWidth, look, compact = false, hidden
 }
 
 // The circles' hover, for the capsule (globals.css .glass-disc): frosting over as a card's tile does, its fill a touch lighter.
-const PANE_HOVER = "backdrop-filter 320ms cubic-bezier(0.33, 1, 0.68, 1), -webkit-backdrop-filter 320ms cubic-bezier(0.33, 1, 0.68, 1), background-color 320ms ease";
+const PANE_HOVER = "backdrop-filter var(--hover-ms, 600ms) ease, -webkit-backdrop-filter var(--hover-ms, 600ms) ease, background-color var(--hover-ms, 600ms) ease";
 
 // Out quickly once the wheel is travelling, back in gently as it arrives: --bar-fade, which the bar, or with circles each
 // glass pane, applies to itself with the page's own fade (FADED). A parent fading would cut the glass in it off from the
