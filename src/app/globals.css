@@ -138,19 +138,23 @@ html { overscroll-behavior-x: none; }
 .glass-shadow > .glass, .glass-shadow > .glass-ring { opacity: var(--card-fade, 1); }
 .glass-shadow > .glass-edge { opacity: calc(0.8 * var(--card-fade, 1)); transition: none; }
 
-/* A card's hover: it lifts a little, its fill and rim light brighten. All transitions, so on and off are smooth. Only
-   where there is hover (a mouse or trackpad): on touch screens a tapped card would stay lifted. The press works on all. */
+/* A card's hover: it lifts a little, its fill and rim light brighten. All transitions over --hover-ms (Tune → Glass:
+   Hover transition), so on and off are smooth. Only where there is hover (a mouse or trackpad): on touch screens a
+   tapped card would stay lifted. The press works on all. Lifted by `top`, not a transform: a transform moving under its
+   blurred glass drew a dark hairline round the card in Chrome as it went back down (2026-12-04), and so it no longer
+   grows the 1.2% it did as it rose. */
 .glass-hover {
-  transition: transform 420ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 320ms ease, box-shadow 420ms ease;
+  top: 0;
+  transition: top var(--hover-ms, 600ms) ease, background-color var(--hover-ms, 600ms) ease, box-shadow var(--hover-ms, 600ms) ease;
 }
 @media (hover: hover) {
   .glass-hover:hover {
-    transform: translateY(-3px) scale(1.012);
+    top: -3px;
     background-color: var(--glass-fill-hover);
     box-shadow: var(--glass-shadow-hover, 0 0 0 0.5px rgba(0, 0, 0, 0.28), 0 28px 50px -22px rgba(0, 0, 0, 0.7));
   }
 }
-.glass-hover:active { transform: translateY(-1px) scale(0.996); transition-duration: 140ms; }
+.glass-hover:active { top: -1px; transition-duration: 140ms; }
 
 /* The light caught along the rim (GlassEdge): a 1px ring, brightest top left, a fainter catch bottom right. */
 .glass-edge {
@@ -173,7 +177,7 @@ html { overscroll-behavior-x: none; }
   -webkit-mask-composite: xor;
   mask-composite: exclude;
   opacity: 0.8;
-  transition: opacity 320ms ease;
+  transition: opacity var(--hover-ms, 600ms) ease;
 }
 @media (hover: hover) {
   .glass-hover:hover .glass-edge { opacity: 1; }
@@ -202,20 +206,20 @@ html { overscroll-behavior-x: none; }
     inset 0 5px 6px -3px rgb(255 255 255 / var(--inner)),
     inset 0 -5px 6px -3px rgb(255 255 255 / calc(var(--inner) * 0.8));
   opacity: 0.9;
-  transition: opacity 320ms ease;
+  transition: opacity var(--hover-ms, 600ms) ease;
 }
 @media (hover: hover) {
   .glass-hover:hover .glass-clear-edge, .glass-plain:hover .glass-clear-edge { opacity: 1; }
 }
 
 /* A card's glass as plain CSS (the landing's sort menu, the Liquid Glass icons), and its hover as a card's: frosting
-   over as the tile's frost does (Glass.tsx frostTo: 320ms, easing out), the fill a touch lighter. No lift: the menu
+   over as the tile's frost does (Glass.tsx frostTo, over --hover-ms), the fill a touch lighter. No lift: the menu
    moves with motion. */
 .glass-plain {
   background-color: var(--glass-fill);
   -webkit-backdrop-filter: var(--glass-fallback);
   backdrop-filter: var(--glass-fallback);
-  transition: backdrop-filter 320ms cubic-bezier(0.33, 1, 0.68, 1), -webkit-backdrop-filter 320ms cubic-bezier(0.33, 1, 0.68, 1), background-color 320ms ease;
+  transition: backdrop-filter var(--hover-ms, 600ms) ease, -webkit-backdrop-filter var(--hover-ms, 600ms) ease, background-color var(--hover-ms, 600ms) ease;
 }
 @media (hover: hover) {
   .glass-plain:hover {
@@ -228,7 +232,7 @@ html { overscroll-behavior-x: none; }
 /* A Liquid Glass icon (GlassIcon.tsx): a disc of it inside its button, lit as a hovered card is while the button is
    pointed at (or, data-on, while what it opens is open), and swelling a little under a press, as iOS's glass buttons do. */
 .glass-disc {
-  transition: backdrop-filter 320ms cubic-bezier(0.33, 1, 0.68, 1), -webkit-backdrop-filter 320ms cubic-bezier(0.33, 1, 0.68, 1), background-color 320ms ease,
+  transition: backdrop-filter var(--hover-ms, 600ms) ease, -webkit-backdrop-filter var(--hover-ms, 600ms) ease, background-color var(--hover-ms, 600ms) ease,
     scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .glass-disc[data-on] {
@@ -245,7 +249,7 @@ html { overscroll-behavior-x: none; }
   }
   :hover > .glass-disc .glass-clear-edge, .group:hover .glass-disc .glass-clear-edge { opacity: 1; }
 }
-:active > .glass-disc, .group:active .glass-disc { scale: 1.1; transition-duration: 320ms, 320ms, 320ms, 140ms; }
+:active > .glass-disc, .group:active .glass-disc { scale: 1.1; transition-duration: var(--hover-ms, 600ms), var(--hover-ms, 600ms), var(--hover-ms, 600ms), 140ms; }
 @media (prefers-reduced-motion: reduce) {
   :active > .glass-disc, .group:active .glass-disc { scale: 1; }
 }
@@ -293,7 +297,7 @@ html { overscroll-behavior-x: none; }
 .glass-rise { animation: glass-rise 900ms cubic-bezier(0.22, 0.75, 0.25, 1) var(--rise-delay, 0ms) backwards; }
 @media (prefers-reduced-motion: reduce) {
   .glass-rise { animation: none; }
-  .glass-hover, .glass-hover:hover, .glass-hover:active { transform: none; }
+  .glass-hover, .glass-hover:hover, .glass-hover:active { top: 0; }
 }
 
 /* The player's scrubber (player/Players.tsx): a slim glassy track, filled up to --p, with a white knob. */
@@ -386,6 +390,11 @@ html { overscroll-behavior-x: none; }
    be. The same rise, the same timing. --bar-fade, the search bar's fade while the wheel travels (SearchBar.tsx), likewise. */
 @property --page-fade { syntax: "<number>"; inherits: true; initial-value: 1; }
 @property --bar-fade { syntax: "<number>"; inherits: true; initial-value: 1; }
+/* A wheel row's sweep (landing/sweep.ts sweepAnimation): the page's fade set aside (1) and how much of it is seen. */
+@property --sweep-page { syntax: "<number>"; inherits: false; initial-value: 0; }
+@property --sweep-o { syntax: "<number>"; inherits: false; initial-value: 1; }
+/* A song page's Back and Share coming in (song-top.ts cornerKeyframes): how much of them is seen. */
+@property --icon-in { syntax: "<number>"; inherits: true; initial-value: 1; }
 @keyframes page-enter-var {
   from { --page-fade: 0; transform: translateY(var(--enter-y, 8px)); }
 }
