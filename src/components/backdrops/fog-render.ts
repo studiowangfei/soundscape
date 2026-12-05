@@ -400,6 +400,10 @@ export type DropShape = { cx: number; cy: number; rx: number; ry: number; wob: n
  * than the fog it's on (the screen's own px, where the mist, soft anyway, is rendered coarser). Only its edge gets
  * finer: what it shows, and its size class (lens or speck, highlight, caustic), go by its size in fog px. `under` (the
  * mist behind, for the tiniest) is in fog px.
+ *
+ * `push`: the scene's push-in as the droplet sees it (its scale about a point, fog px): the scene behind the glass is
+ * drawn pushed in, so what a droplet shows of a point p is what's there on screen, the cover's (p − o) / z + o. Not
+ * given, the scene as it is (z 1).
  */
 export function dropPainter(src: Img, size: number, p: Pick<FogParams, "refraction" | "brightness">, k = 1) {
   const { veil } = sceneVeil(src, size);
@@ -417,8 +421,11 @@ export function dropPainter(src: Img, size: number, p: Pick<FogParams, "refracti
     const bottom = src[j] + (src[j + 4] - src[j]) * ax;
     return top + (bottom - top) * ay;
   };
-  return (dr: DropShape, hide: number, out: Uint8ClampedArray, ow: number, oh: number, ox: number, oy: number, over: boolean, under?: Img) => {
+  return (dr: DropShape, hide: number, out: Uint8ClampedArray, ow: number, oh: number, ox: number, oy: number, over: boolean, under?: Img, push?: Push) => {
     const { cx, cy, rx, ry, wob, ph } = dr;
+    // Where on the cover a point of the scene behind (fog px) is, pushed in.
+    const [pz, pox, poy] = push && push.z !== 1 ? [push.z, push.ox, push.oy] : [1, 0, 0];
+    const back = (v: number, o: number) => (pz === 1 ? v : (v - o) / pz + o);
     const rf = rx / k; // its radius in fog px
     const pad = 1 + rx * wob;
     for (let y = Math.max(oy, Math.floor(cy - ry - pad)); y < Math.min(oy + oh, Math.ceil(cy + ry + pad)); y++) {
@@ -447,7 +454,7 @@ export function dropPainter(src: Img, size: number, p: Pick<FogParams, "refracti
           // mist behind (`under`, when drawing on a layer of droplets over it) with a hint of the sharper scene, which
           // is what gives fog its texture up close.
           const behind = ma > 0 || !under ? (over ? out[o + c] : 0) : under[uo + c];
-          const seen = rf > LENS_PX ? sampleClear((cx - (x + 0.5 - cx) * view) / k, (cy - (y + 0.5 - cy) * view) / k, c) * 1.08 : (behind / Math.max(0.01, b)) * 0.62 + sampleClear(cx / k, cy / k, c) * 0.3;
+          const seen = rf > LENS_PX ? sampleClear(back((cx - (x + 0.5 - cx) * view) / k, pox), back((cy - (y + 0.5 - cy) * view) / k, poy), c) * 1.08 : (behind / Math.max(0.01, b)) * 0.62 + sampleClear(back(cx / k, pox), back(cy / k, poy), c) * 0.3;
           const hazy = seen + (veil[c] - seen) * hide * 0.5; // drops on opaque mist see through the haze too
           const col = (hazy * (1 - rim) + 255 * (spec + caustic)) * b;
           out[o + c] = over ? (col * a + out[o + c] * ma * (1 - a)) / Math.max(0.001, outA) : col;
@@ -460,6 +467,26 @@ export function dropPainter(src: Img, size: number, p: Pick<FogParams, "refracti
 
 /** Droplets wider than this (radius, px) are lenses, showing an image of the scene; smaller ones are specks of mist. */
 export const LENS_PX = 1.5;
+
+/** The scene's push-in as a droplet sees it: its scale `z` about (`ox`, `oy`), fog px (dropPainter's `push`). */
+export type Push = { z: number; ox: number; oy: number };
+
+/**
+ * The droplets renderFog draws as lenses (over LENS_PX fog px in radius: each shows a picture of the scene, which moves
+ * as the scene pushes in; refraction.ts paints them apart), each with its index among fogDrops' and its shape in fog px,
+ * as renderFog paints it, and in the order it paints them (smallest first: where a bigger one overlaps another, it's
+ * on top).
+ */
+export function lensDrops(p: Pick<FogParams, "drops" | "trails" | "dropSize" | "seed">, size: number) {
+  const S = size * p.dropSize;
+  const { drops, bySize } = layout(p.drops, p.trails, p.seed);
+  const index = new Map(drops.map((d, i) => [d, i]));
+  return bySize.flatMap((dr) => {
+    const rx = Math.max(0.5, dr.r * S);
+    return rx > LENS_PX ? [{ i: index.get(dr)!, cx: dr.x * size, cy: dr.y * size, rx, ry: rx * dr.e, wob: dr.wob, ph: dr.ph }] : [];
+  });
+}
+export type LensDrop = ReturnType<typeof lensDrops>[number];
 
 /** A speck's rim darkening and highlight averaged over its disc (dropPainter's, for a speck drawn finer than fog px). */
 const SPECK_RIM = 0.1946;
@@ -480,9 +507,10 @@ export type LensView = { k: number; x: number; y: number; w: number; h: number }
  * together), plus the tiniest droplets alone (`specks`, the mist's texture, which a running drop's trail fogs back
  * with) and the clear view beneath (RGBA), all `size`×`size`, from the cover sampled at that size. `scale` is render px per CSS px (for
  * the blur radius). With `view`, `lenses` is drawn sharper over part of the pane: (w·k) × (h·k), its top-left at fog px
- * (x, y) (lensBox); the specks stay in fog px.
+ * (x, y) (lensBox); the specks stay in fog px. `apartFrom`: the lenses (lensDrops) this big and bigger (radius, in the
+ * droplets' layer's px) left out of `lenses`, for the page to paint as the scene pushes in (refraction.ts).
  */
-export function renderFog(src: Img, size: number, scale: number, p: FogParams, view?: LensView) {
+export function renderFog(src: Img, size: number, scale: number, p: FogParams, view?: LensView, apartFrom?: number) {
   const fog = new Uint8ClampedArray(size * size * 4);
   const clear = new Uint8ClampedArray(size * size * 4);
   const b = p.brightness;
@@ -532,14 +560,17 @@ export function renderFog(src: Img, size: number, scale: number, p: FogParams, v
   const paint = dropPainter(src, size, p);
   const box = lensBox(size, view);
   const k = box.k;
-  // Drawn finer, the droplets go on a layer of their own, and the specks (in fog px) are painted again apart.
-  const fine = k !== 1 || box.w !== size || box.h !== size ? dropPainter(src, size, p, k) : null;
+  // Drawn finer, the droplets go on a layer of their own, and the specks (in fog px) are painted again apart; so too with
+  // the lenses apart (the specks kept whole, whatever leaves the layer).
+  const apart = apartFrom !== undefined;
+  const fine = apart || k !== 1 || box.w !== size || box.h !== size ? dropPainter(src, size, p, k) : null;
   const lenses = new Uint8ClampedArray(box.w * box.h * 4);
   let specks: Uint8ClampedArray | null = fine ? new Uint8ClampedArray(size * size * 4) : null;
   for (const dr of bySize) {
     const rx = Math.max(0.5, dr.r * S);
     if (fine) {
       if (dr.r < TEXTURE_DROP) paint({ cx: dr.x * size, cy: dr.y * size, rx, ry: rx * dr.e, wob: dr.wob, ph: dr.ph }, hide, specks!, size, size, 0, 0, true, fog);
+      if (apart && rx > LENS_PX && rx * k >= apartFrom) continue;
       fine({ cx: dr.x * size * k, cy: dr.y * size * k, rx: rx * k, ry: rx * dr.e * k, wob: dr.wob, ph: dr.ph }, hide, lenses, box.w, box.h, box.x, box.y, true, fog);
       continue;
     }

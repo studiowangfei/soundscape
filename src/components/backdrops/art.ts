@@ -3,12 +3,14 @@
 import { useEffect, useState } from "react";
 import { coverAt } from "../cover";
 import { isWide } from "../env";
+import { afterFrame } from "./slicer";
 
 export type Song = { title: string; artist: string; cover: string; coverKind: "album" | "artist" };
 /** `src` is the file loaded (a cover's WebP for this screen, see cover.ts), `from` the URL it was asked for. */
 export type LoadedArt = { img: HTMLImageElement; kind: "album" | "artist"; src: string; from: string };
 
-export const BG: [number, number, number] = [13, 11, 10];
+import { BG } from "./bg";
+export { BG };
 
 /**
  * Loads a same-origin cover (or artist photo) so canvases can read its pixels.
@@ -118,18 +120,38 @@ export function centredDropScale(f: { wide: boolean; fill: boolean; centred?: tr
   return (b.side + 2 * edgeBleed(b, H, bleed)) / (f.side + 2 * edgeBleed(f, H, bleed));
 }
 
+/**
+ * Lets go of canvases done with: their pixels go once the next frame has been drawn, not whenever the garbage is next
+ * collected. A cover change made some 200 MB of them on the landing page (a 2880 × 1800 scene, 1600 px layers), and in
+ * Safari, left for the collector, they piled up until the page's frames slowed (2026-12-04). Not at once: Safari then
+ * stopped to finish whatever had just been drawn from them.
+ */
+export function freeCanvases(...cs: (HTMLCanvasElement | null | undefined)[]) {
+  for (const c of cs) if (c) doomed.add(c);
+  if (sweep || !doomed.size) return;
+  sweep = afterFrame().then(() => {
+    sweep = null;
+    for (const c of doomed) c.width = c.height = 0;
+    doomed.clear();
+  });
+}
+const doomed = new Set<HTMLCanvasElement>();
+let sweep: Promise<void> | null = null;
+
 /** Centre-crops to a square and area-averages down to n×n (halving in steps, so no aliasing). Returns RGBA. */
 export function sampleSquare(img: HTMLImageElement, n: number): Uint8ClampedArray {
   const s = Math.min(img.naturalWidth, img.naturalHeight);
   let cur = document.createElement("canvas");
   cur.width = cur.height = s;
   cur.getContext("2d")!.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, s, s);
+  const chain: HTMLCanvasElement[] = [];
   while (cur.width / 2 >= n) {
     const next = document.createElement("canvas");
     next.width = next.height = Math.round(cur.width / 2);
     const ctx = next.getContext("2d")!;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(cur, 0, 0, next.width, next.height);
+    chain.push(cur);
     cur = next;
   }
   const out = document.createElement("canvas");
@@ -137,7 +159,9 @@ export function sampleSquare(img: HTMLImageElement, n: number): Uint8ClampedArra
   const ctx = out.getContext("2d")!;
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(cur, 0, 0, n, n);
-  return ctx.getImageData(0, 0, n, n).data;
+  const px = ctx.getImageData(0, 0, n, n).data;
+  freeCanvases(...chain, cur, out);
+  return px;
 }
 
 export type RGB = [number, number, number];

@@ -5,5 +5,6 @@ const scope = self as unknown as { onmessage: ((e: MessageEvent<FogJob>) => void
 
 scope.onmessage = (e) => {
   const r = runFogJob(e.data);
-  scope.postMessage(r, [r.scene.buffer, r.lenses.buffer, r.specks.buffer, r.clear.buffer]);
+  const px = [r.scene, r.lenses, r.specks, r.clear, ...(r.surround ? [r.surround.data] : []), ...(r.atlas ? [r.atlas.data, r.atlas.places] : [])];
+  scope.postMessage(r, px.map((p) => p.buffer));
 };

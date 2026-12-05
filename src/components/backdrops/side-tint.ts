@@ -7,7 +7,7 @@
  * to `far` of that at the window's edge. Painted into the fog's scene under the cover (variants.tsx), so the fog fades
  * into it, and carried by the moving cover between the landing page and a song's (Stage.tsx).
  */
-import { BG } from "./art";
+import { BG } from "./bg";
 
 export type RGB = [number, number, number];
 

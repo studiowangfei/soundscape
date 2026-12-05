@@ -84,13 +84,16 @@ export const PARAMS = {
   ],
   fog: [
     { key: "density", label: "Mist thickness", min: 0, max: 1, step: 0.02, value: 0 },
-    { key: "opacity", label: "Mist opacity", min: 0, max: 1, step: 0.02, value: 0.1 }, // 0.1, as the user tuned it (2026-12-03; 0 on 2026-12-02)
+    { key: "opacity", label: "Mist opacity", min: 0, max: 1, step: 0.02, value: 0 }, // none, the user's (2026-12-04; 0.1 on 2026-12-03, 0 on 2026-12-02)
     { key: "blur", label: "Mist blur (half on phones)", min: 2, max: 120, step: 1, value: 4, unit: "px" },
     { key: "bloom", label: "Light bloom", min: 0, max: 1, step: 0.05, value: 0.5 },
     { key: "patchiness", label: "Patchiness", min: 0, max: 1, step: 0.05, value: 0 },
-    { key: "drops", label: "Droplets", min: 0, max: 2.5, step: 0.05, value: 0.3, unit: "×" },
-    { key: "dropSize", label: "Droplet size", min: 0.4, max: 2.5, step: 0.05, value: 0.75, unit: "×" },
-    { key: "refraction", label: "Droplet refraction", min: 1, max: 6, step: 0.1, value: 2, unit: "×" },
+    { key: "drops", label: "Droplets", min: 0, max: 2.5, step: 0.05, value: 0.4, unit: "×" }, // the user's (2026-12-04; was 0.3)
+    { key: "dropSize", label: "Droplet size", min: 0.4, max: 2.5, step: 0.05, value: 0.8, unit: "×" }, // the user's (2026-12-04; was 0.75)
+    { key: "refraction", label: "Droplet refraction", min: 1, max: 6, step: 0.1, value: 4, unit: "×" }, // the user's (2026-12-04; was 2)
+    // What the droplets show moves as the scene pushes in behind them (refraction.ts); off, it stands still as it was
+    // painted. On, the user's (2026-12-04).
+    { key: "liveDrops", label: "Droplets follow the zoom", min: 0, max: 1, step: 1, value: 1 },
     { key: "trails", label: "Drip trails", min: 0, max: 30, step: 1, value: 0 },
     { key: "brush", label: "Wipe size", min: 10, max: 240, step: 2, value: 76, unit: "px" }, // the user's (2026-12-03; was 90)
     { key: "softness", label: "Wipe softness", min: 0, max: 1, step: 0.05, value: 0.5 },
@@ -101,8 +104,8 @@ export const PARAMS = {
     // Now and then one of the larger droplets runs down, clearing a trail; never more than one per `dripEvery`.
     { key: "autoDrips", label: "Drops run down on their own", min: 0, max: 1, step: 1, value: 1 },
     ...[
-      { key: "dripFirst", label: "First run after", min: 0, max: 60, step: 1, value: 10, unit: "s" },
-      { key: "dripEvery", label: "Time between runs (at least)", min: 3, max: 60, step: 1, value: 15, unit: "s" },
+      { key: "dripFirst", label: "First run after", min: 0, max: 60, step: 1, value: 5, unit: "s" }, // the user's (2026-12-04; was 10)
+      { key: "dripEvery", label: "Time between runs (at least)", min: 3, max: 60, step: 1, value: 10, unit: "s" }, // the user's (2026-12-04; was 15)
       { key: "dripFade", label: "Run trails fog over (0 = never)", min: 0, max: 300, step: 10, value: 60, unit: "s" },
     ].map(shownWhen("autoDrips")),
     // A click or tap on one of the droplets heavy enough to run sends it down the glass (as the 💧 does one).
@@ -126,11 +129,11 @@ export const PARAMS = {
     { key: "bleed", label: "Edge bleed", min: 0, max: 300, step: 5, value: 300, unit: "px" },
     { key: "edgeSoft", label: "Edge softness", min: 0, max: 200, step: 5, value: 200, unit: "px" },
     brightness(0.8),
-    { key: "glow", label: "Ambient glow", min: 0, max: 0.8, step: 0.05, value: 0 },
+    { key: "glow", label: "Ambient glow", min: 0, max: 0.8, step: 0.05, value: 0.3 }, // the user's (2026-12-04; was 0)
     // Song pages: the window beside the cover (left of it on wide screens, below it on upright ones) tinted with the
     // colours of the cover's edge next to it (side-tint.ts), at this strength where the fog's edge starts, falling off
     // to `tintFar` of that at the window's edge.
-    { key: "tint", label: "Side tint", min: 0, max: 1, step: 0.05, value: 0.7 }, // tuned by the user, 2026-11-21
+    { key: "tint", label: "Side tint", min: 0, max: 1, step: 0.05, value: 0.5 }, // the user's (2026-12-04; 0.7 since 2026-11-21)
     shownWhen("tint")({ key: "tintFar", label: "Side tint at the window's edge", min: 0, max: 1, step: 0.05, value: 0.1, unit: "×" }),
     ...zoom(30, 20), // zoom 30%, the user's (2026-12-02; was 20)
   ],
@@ -159,9 +162,15 @@ export const WHEEL_PARAMS: Param[] = [
   { key: "drum", label: "Drum diameter", min: 50, max: 250, step: 5, value: 120, unit: "% height" },
   { key: "spacing", label: "Row spacing", min: 1, max: 3, step: 0.05, value: 1.75, unit: "× text" }, // the focus gap keeps the search bar (2.25 × text tall) clear; 1.75, the user's (2026-12-02; was 1.5)
   { key: "focusGap", label: "Room around the focused song", min: 0, max: 1.5, step: 0.05, value: 0.6, unit: "× text" },
-  { key: "falloff", label: "Size falloff", min: 0, max: 0.2, step: 0.01, value: 0.1 },
-  { key: "dim", label: "Other songs' opacity", min: 0.1, max: 1, step: 0.05, value: 0.25 }, // the user's (2026-12-03; 0.3 on 2026-12-02, 0.2 before)
-  { key: "longest", label: "Longest title width", min: 40, max: 95, step: 1, value: 80, unit: "% width" },
+  { key: "falloff", label: "Size falloff", min: 0, max: 0.2, step: 0.01, value: 0.05 }, // the user's (2026-12-04; was 0.1)
+  { key: "dim", label: "Other songs' opacity", min: 0.1, max: 1, step: 0.05, value: 0.35 }, // the user's (2026-12-04; 0.25 on 2026-12-03, 0.3 on 2026-12-02, 0.2 before)
+  { key: "longest", label: "Longest title width", min: 40, max: 95, step: 1, value: 90, unit: "% width" }, // the user's (2026-12-04; was 80)
+  // But no bigger than this on wide screens (the centre size: the titles are Title size of it; the search bar, its
+  // circles and the emoji are sized from it): 48 px, about what a 1512 px MacBook gets (the user's, 2026-12-04: on wider
+  // screens it had all grown with the window).
+  { key: "maxSize", label: "Largest size (wide screens)", min: 24, max: 120, step: 1, value: 48, unit: "px" },
+  // The titles' own cap: past Largest size they keep growing with the window to this (the user's, 2026-12-04).
+  { key: "maxTitle", label: "Largest title size (wide screens)", min: 24, max: 120, step: 1, value: 64, unit: "px" },
 ];
 
 /** A colour setting: the value is 0xRRGGBB, picked with a colour well. */
@@ -182,9 +191,9 @@ export const SEARCH_BAR_PARAMS: Param[] = [
   { key: "stroke", label: "Stroke weight", min: 0, max: 8, step: 0.5, value: 1, unit: "px" },
   colour("strokeColor", "Stroke colour", 0xffffff),
   { key: "strokeOpacity", label: "Stroke opacity", min: 0, max: 100, step: 5, value: 30, unit: "%" },
-  { key: "padX", label: "Padding, sides", min: 0, max: 2, step: 0.01, value: 1, unit: "× text" },
+  { key: "padX", label: "Padding, sides", min: 0, max: 2, step: 0.01, value: 0.5, unit: "× text" }, // the user's (2026-12-04; was 1)
   { key: "padY", label: "Padding, top and bottom", min: 0, max: 1, step: 0.01, value: 0.35, unit: "× text" },
-  { key: "gap", label: "Space between text and icons", min: 0, max: 2, step: 0.01, value: 1.1, unit: "× text" },
+  { key: "gap", label: "Space between text and icons", min: 0, max: 2, step: 0.01, value: 1.25, unit: "× text" }, // the user's (2026-12-04; was 1.1)
   // Phones' own (landing/settings.ts COMPACT_BAR), in px: there the width is the titles'. 30 px, desktop's proportion for
   // a phone's 24 px title; it was 16, which the user found tight (2026-12-01); 24, the user's (2026-12-02).
   { key: "phoneGap", label: "Space beside the title (phones)", min: 8, max: 48, step: 1, value: 24, unit: "px" },

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { beadBox, beadsCarry, toBeads, trailStrip, type BeadBox } from "./beads";
 import { drawBlurred } from "./canvas-blur";
-import { backdropSize, BG, softCut, centredDropScale, coverFrame, edgeBleed, fillDropScale, fitCanvas, holdTransform, paneScale, pushInAnimation, rgb, sampleSquare, zoomAt, zoomOrigin, type Layout, type LoadedArt, type Song } from "./art";
+import { backdropSize, BG, softCut, centredDropScale, coverFrame, edgeBleed, fillDropScale, fitCanvas, freeCanvases, holdTransform, paneScale, pushInAnimation, rgb, sampleSquare, zoomAt, zoomOrigin, type Layout, type LoadedArt, type Song } from "./art";
 import { coarseNow, phoneNow, wideNow } from "../env";
 import { claim, giveBack, HOLD_MS, HOLD_SLOP, release, FOG_PLAYED } from "../gesture";
 import { haptic } from "../haptics";
@@ -13,10 +13,13 @@ import { touchIntent, type TouchPoint } from "../paging";
 import { dripAt, dripFront, dripProgress, dripSpot, dripStretch, newDrip, newFall, oneInThree, pathDrops, inRunsWay, segmentDistance, showsToRun, sweepRadii, TRAIL_SOFT, trailHalf, trailTop, wipedAway, type Drip } from "./drip";
 import { marksNear } from "./fading";
 import { createFogRenderer } from "./fog-client";
+import { slicer } from "./slicer";
 import type { FogResult } from "./fog-job";
-import { dropPainter, dropsTouch, fillParams, fogDrops, glassSeed, mistBlur, thickened } from "./fog-render";
+import { dropPainter, dropsTouch, fillParams, fogDrops, glassSeed, lensDrops, mistBlur, thickened, type Push } from "./fog-render";
+import { LENS_MOVE_PX, lensReach, lensShift, LENS_STEP, PLACE } from "./refraction";
+import { createRefraction } from "./refraction-client";
 import { glassAlpha, keepDrop } from "./glass-edge";
-import { paintSurround, paintTint, surroundSides, tintCanvas, tintColours, tintGeometry, TINT_STEP } from "./side-tint";
+import { paintTint, tintCanvas, tintColours, tintGeometry, TINT_STEP } from "./side-tint";
 import { frameDraw, ticker } from "./ticker";
 import { FOG_FONTS, type Params } from "./params";
 import { onPane, touchesZone, WORDMARK, WORDMARK_FAMILY, WORDMARK_PHONE, wordmarkSpot } from "../landing/wordmark-place";
@@ -92,6 +95,22 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
   // droplets on the glass, in the droplets' layer's px (they stay put). The thick pane's two are below.
   const sceneSrc = useRef<HTMLCanvasElement | null>(null);
   const lensSrc = useRef<HTMLCanvasElement | null>(null);
+  // The droplets showing a picture of the scene are kept out of lensSrc and painted apart, again as the scene pushes in
+  // (refraction.ts; Tune → Fog → Droplets follow the zoom): their atlas now (two canvases taking turns, so one being drawn
+  // from is never written to; `shown` is the one in use), each one's place, what it was painted for, and the pane it's
+  // of (the build's number). `lensPane`: that pane's lenses' farthest reach from the push-in's origin (fog px), its
+  // droplets' layer's px per fog px, and its refraction; `lensFresh`: painted again since the droplets' canvas was drawn.
+  const lensAtlas = useRef<{ canvases: [HTMLCanvasElement, HTMLCanvasElement]; shown: 0 | 1; places: Int32Array; push: Push; hide: number; pane: number } | null>(null);
+  const lensPane = useRef({ id: 0, reach: 0, k: 1, refraction: 1 });
+  const lensFresh = useRef(false);
+  const lensLag = useRef(16); // how long the last paint took to come back, ms
+  const refractor = useRef<ReturnType<typeof createRefraction> | null>(null);
+  const swappedGen = useRef(0); // the build now showing (a newer one still on its way holds the droplets' repainting)
+  const liveDrops = useRef(p.liveDrops !== 0);
+  const liveNow = p.liveDrops !== 0;
+  useEffect(() => {
+    liveDrops.current = liveNow;
+  }, [liveNow]);
   const mask = useRef<FadingLayer | null>(null); // opaque where the fog has been wiped
   const built = useRef(false);
   // Mask layout: cover size and bleed margin in mask px, px per CSS px, where the fog layer fades out at its edges, and
@@ -113,6 +132,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
   const clarity = useRef(wordmark ? 1 : p.clarity);
   const textFog = useRef(1); // how much of the writing is still clear (1 → 0 as the fog returns over it)
   const writtenAt = useRef(0);
+  const wroteMark = useRef(""); // where the wordmark in `writing` was written for (its pane's size and place)
   // Fogging up: the same pane rendered thicker, faded in over the plain fog (0 → 1) since the pane was first shown.
   const thickSrc = useRef<HTMLCanvasElement | null>(null);
   const thickSpecksSrc = useRef<HTMLCanvasElement | null>(null); // its tiniest droplets, for run trails fogging back over
@@ -169,6 +189,92 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
   // mist thins (wipes and trails still cut through to it). Null on the full-screen pane, which doesn't fade.
   const paneBack = useRef<HTMLCanvasElement | null>(null);
   const tinted = useRef<HTMLCanvasElement | null>(null); // the side tint, under it all (side-tint.ts)
+
+  /**
+   * The push-in the droplets see at `now` (performance.now() ms; refraction.ts): the scene's, with Tune → Fog → Droplets
+   * follow the zoom; else none, as the pane's droplets were rendered.
+   */
+  const pushAt = useCallback(
+    (now: number): Push =>
+      liveDrops.current ? { z: zoomAt((now - shownAt.current) / 1000, pushIn.current.zoom, pushIn.current.secs), ox: zoom.current.ox, oy: zoom.current.oy } : { z: 1, ox: 0, oy: 0 },
+    [],
+  );
+  /**
+   * The droplets' canvas (beadsRef), drawn again as far as it has changed. `cut`: where runs swept the glass, and along
+   * the trails being cleared right now (drawFog); `running`: the runs going on.
+   */
+  const drawBeads = useCallback((cut: HTMLCanvasElement | null, running: { d: Drip; s: number }[]) => {
+    // The droplets on the glass, on a canvas of their own at the screen's px (beads.ts), over the mist: whole wherever
+    // they are (the mist fades out at the pane's edges, its droplets thin out instead: thinDrops), the thick pane's
+    // coming in as the fog thickens, cut by the writing and by where runs swept the glass, then the drops where runs
+    // stopped and those condensed since, and all of it by the wipes. What's in the glass's px is drawn the whole pane
+    // over, scaled and shifted so the window's part lands on this canvas.
+    // Most drawings only move the mist on (the push-in): the droplets are drawn again only when what's on their canvas
+    // has changed (`made`: everything it's drawn from), the thick pane's coming in by fiftieths (too little to see), and
+    // where only runs going on have changed it, just along their trails (trailStrip).
+    const c = fogRef.current;
+    const b = beadsRef.current;
+    const box = geom.current.beads;
+    if (!c || !mask.current) return;
+    const w = writing.current;
+    const thickNow = thickLensSrc.current ? Math.round(thick.current * 50) / 50 : 0;
+    const textNow = w && w.clear.width === c.width ? Math.round(clarity.current * textFog.current * 100) / 100 : 0;
+    const rest = restDrops.current;
+    const made = [b, box, lensSrc.current, thickLensSrc.current, thickNow, w, textNow, swept.current, sweptN.current, rest, rest?.version, grownC.current, grownN.current, grown.current.length, mask.current, mask.current.version];
+    // The droplets showing a picture, painted again since (refraction.ts): just where they are.
+    const atlas = lensAtlas.current;
+    const lensRects = lensFresh.current && atlas ? lensBoxes(atlas.places) : [];
+    lensFresh.current = false;
+    const strips = box && made.every((v, i) => v === beadsMade.current[i]) ? [...running.map(({ d, s }) => trailStrip(d, s, box)), ...lensRects] : null;
+    beadsMade.current = made;
+    if ((!strips || strips.length) && b && box && lensSrc.current && b.width === box.w && b.height === box.h) {
+      const g = b.getContext("2d")!;
+      if (strips) {
+        g.save();
+        g.beginPath();
+        for (const r of strips) g.rect(...r);
+        g.clip();
+      }
+      const pane = [-box.x, -box.y, c.width * box.k, c.height * box.k] as const;
+      g.clearRect(0, 0, box.w, box.h); // within the strips only, if drawn just there (as "copy" isn't, in every browser)
+      g.drawImage(lensSrc.current, 0, 0, box.w, box.h);
+      if (thickLensSrc.current && thickNow > 0) {
+        g.globalAlpha = thickNow;
+        g.drawImage(thickLensSrc.current, 0, 0, box.w, box.h);
+        g.globalAlpha = 1;
+      }
+      if (atlas) drawLenses(g, atlas); // as hazy as the fog is thick: they're painted for it (mixHide)
+      g.globalCompositeOperation = "destination-out";
+      if (textNow > 0) {
+        g.globalAlpha = textNow;
+        g.drawImage(w!.clear, ...pane);
+        g.globalAlpha = 1;
+      }
+      if (cut) g.drawImage(cut, ...pane);
+      g.globalCompositeOperation = "source-over";
+      rest?.drawOn(g, box.w, box.h);
+      if (grownC.current && grown.current.length) g.drawImage(grownC.current, 0, 0, box.w, box.h);
+      g.globalCompositeOperation = "destination-out";
+      mask.current.drawOn(g, pane[2], pane[3], pane[0], pane[1]);
+      // Nothing left on the wordmark's zone (its droplets came off whole as the pane was built: this takes any speck).
+      const z = markZone.current;
+      if (z) {
+        g.fillStyle = "#000";
+        g.fillRect(z.x0 * box.k - box.x, z.y0 * box.k - box.y, (z.x1 - z.x0) * box.k, (z.y1 - z.y0) * box.k);
+      }
+      g.globalCompositeOperation = "source-over";
+      if (strips) g.restore();
+    }
+  }, []);
+  /**
+   * The droplets showing a picture, painted again (refraction.ts), laid on: at the next drawing of the fog while runs go
+   * on (it's drawn every frame then), else on the droplets' canvas alone, just where they are.
+   */
+  const refreshLenses = useCallback(() => {
+    lensFresh.current = true;
+    if (drips.current.length) return;
+    drawBeads(sweptAny.current && clearness.current ? swept.current : null, []);
+  }, [drawBeads]);
 
   /**
    * Fog canvas = the mist (pushed in with the scene), minus the writing, plus its water beads, minus the user's wipes;
@@ -292,59 +398,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
     ctx.globalCompositeOperation = "destination-out";
     mask.current.drawOn(ctx, c.width, c.height);
     ctx.globalCompositeOperation = "source-over";
-    // The droplets on the glass, on a canvas of their own at the screen's px (beads.ts), over the mist: whole wherever
-    // they are (the mist fades out at the pane's edges, its droplets thin out instead: thinDrops), the thick pane's
-    // coming in as the fog thickens, cut by the writing and by where runs swept the glass, then the drops where runs
-    // stopped and those condensed since, and all of it by the wipes. What's in the glass's px is drawn the whole pane
-    // over, scaled and shifted so the window's part lands on this canvas.
-    // Most drawings only move the mist on (the push-in): the droplets are drawn again only when what's on their canvas
-    // has changed (`made`: everything it's drawn from), the thick pane's coming in by fiftieths (too little to see), and
-    // where only runs going on have changed it, just along their trails (trailStrip).
-    const b = beadsRef.current;
-    const box = geom.current.beads;
-    const thickNow = thickLensSrc.current ? Math.round(thick.current * 50) / 50 : 0;
-    const textNow = w && w.clear.width === c.width ? Math.round(clarity.current * textFog.current * 100) / 100 : 0;
-    const rest = restDrops.current;
-    const made = [b, box, lensSrc.current, thickLensSrc.current, thickNow, w, textNow, swept.current, sweptN.current, rest, rest?.version, grownC.current, grownN.current, grown.current.length, mask.current, mask.current.version];
-    const strips = box && made.every((v, i) => v === beadsMade.current[i]) ? running.map(({ d, s }) => trailStrip(d, s, box)) : null;
-    beadsMade.current = made;
-    if ((!strips || strips.length) && b && box && lensSrc.current && b.width === box.w && b.height === box.h) {
-      const g = b.getContext("2d")!;
-      if (strips) {
-        g.save();
-        g.beginPath();
-        for (const r of strips) g.rect(...r);
-        g.clip();
-      }
-      const pane = [-box.x, -box.y, c.width * box.k, c.height * box.k] as const;
-      g.clearRect(0, 0, box.w, box.h); // within the strips only, if drawn just there (as "copy" isn't, in every browser)
-      g.drawImage(lensSrc.current, 0, 0, box.w, box.h);
-      if (thickLensSrc.current && thickNow > 0) {
-        g.globalAlpha = thickNow;
-        g.drawImage(thickLensSrc.current, 0, 0, box.w, box.h);
-        g.globalAlpha = 1;
-      }
-      g.globalCompositeOperation = "destination-out";
-      if (textNow > 0) {
-        g.globalAlpha = textNow;
-        g.drawImage(w!.clear, ...pane);
-        g.globalAlpha = 1;
-      }
-      if (cut) g.drawImage(cut, ...pane);
-      g.globalCompositeOperation = "source-over";
-      rest?.drawOn(g, box.w, box.h);
-      if (grownC.current && grown.current.length) g.drawImage(grownC.current, 0, 0, box.w, box.h);
-      g.globalCompositeOperation = "destination-out";
-      mask.current.drawOn(g, pane[2], pane[3], pane[0], pane[1]);
-      // Nothing left on the wordmark's zone (its droplets came off whole as the pane was built: this takes any speck).
-      const z = markZone.current;
-      if (z) {
-        g.fillStyle = "#000";
-        g.fillRect(z.x0 * box.k - box.x, z.y0 * box.k - box.y, (z.x1 - z.x0) * box.k, (z.y1 - z.y0) * box.k);
-      }
-      g.globalCompositeOperation = "source-over";
-      if (strips) g.restore();
-    }
+    drawBeads(cut, running);
     // Running drops sit on the glass, over everything: each its droplet's own look, faded like the fog around it and
     // hazed as far as the fog has thickened, stretching only while it slides. They have a canvas of their own, above
     // the copy of the old glass that fades out when the cover changes, so a drop never doubles up mid-run.
@@ -355,16 +409,18 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       dropsShown.current = false;
       const paint = painter.current;
       const fade = geom.current.dropFade;
+      const box = geom.current.beads;
       if (paint && fade) {
         const hide = mixHide(hides.current, thickSrc.current ? thick.current : 0);
+        const push = pushAt(now); // seeing the scene pushed in, as the droplets do
         for (const { d, s } of running) {
           const at = dripAt(d, s);
-          if (box) dropsDrawn.current.push(paintBead(top, paint, box, d, at, d.e * dripStretch(d, now), hide, glassAlpha(fadeAt(fade, c.width, at.x, at.y))));
+          if (box) dropsDrawn.current.push(paintBead(top, paint, box, d, at, d.e * dripStretch(d, now), hide, glassAlpha(fadeAt(fade, c.width, at.x, at.y)), push));
           dropsShown.current = true;
         }
       }
     }
-  }, []);
+  }, [drawBeads, pushAt]);
 
   // The stage's handle: the cover through the mist, the whole pane in fog px (the clear cover under the plain and thick
   // mist, unpushed and unfaded: the stage applies the push-in and the fade), and the fog's thickness.
@@ -542,9 +598,9 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
     for (const d of grown.current) {
       const k = 1 - (1 - Math.min(1, (now - d.born) / GROW_MS)) ** 2; // quickly at first, settling into its size
       const at = { x: d.x * size, y: d.y * size, r: d.rd * size * (0.4 + 0.6 * k) };
-      paintBead(g, paint, beads, d, at, d.e, hide, k * glassAlpha(fadeAt(fade, size, at.x, at.y)));
+      paintBead(g, paint, beads, d, at, d.e, hide, k * glassAlpha(fadeAt(fade, size, at.x, at.y)), pushAt(now));
     }
-  }, []);
+  }, [pushAt]);
 
   /** Ends a run at progress s: its trail so far joins the swept glass; `rest` leaves the drop where it stopped. */
   const endDrip = useCallback((d: Drip, s: number, rest: boolean) => {
@@ -567,11 +623,11 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       const end = dripAt(d, s);
       const hide = mixHide(hides.current, thickSrc.current ? thick.current : 0);
       const { cover, pad, beads } = geom.current;
-      if (beads) paintBead(restDrops.current.mark(), painter.current, beads, d, end, d.e, hide, glassAlpha(fadeAt(fade, cover + 2 * pad, end.x, end.y)));
+      if (beads) paintBead(restDrops.current.mark(), painter.current, beads, d, end, d.e, hide, glassAlpha(fadeAt(fade, cover + 2 * pad, end.x, end.y)), pushAt(performance.now()));
       rested.current.push({ d, at: end });
     }
     drips.current = drips.current.filter((x) => x !== d);
-  }, [takeDrop]);
+  }, [takeDrop, pushAt]);
 
   // A new cover goes up in place of a frozen copy of what was on screen (scene and glass), which then fades away.
   const prevRef = useRef<HTMLDivElement>(null);
@@ -709,10 +765,17 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
     const { cover, pad, q, view } = geom.current;
     if (!cover) return;
     if (wordmark) {
-      writing.current = await wordmarkWriting({ size: cover + 2 * pad, pane: onScreen.current });
+      // The name comes out the same on the same pane in the same place, so a new cover keeps it: written anew, its
+      // read-back waited in Safari for the new cover's drawing to be done, 70 ms just as it went up (2026-12-04).
+      const at = JSON.stringify([cover + 2 * pad, onScreen.current]);
+      if (writing.current && wroteMark.current === at) return;
+      const next = await wordmarkWriting({ size: cover + 2 * pad, pane: onScreen.current });
+      writing.current = next;
+      wroteMark.current = at;
       if (!writtenAt.current) writtenAt.current = performance.now();
       return;
     }
+    wroteMark.current = "";
     if (!text) {
       writing.current = null;
       return;
@@ -794,6 +857,49 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       if (renderers.current === r) renderers.current = null;
     };
   }, []);
+  // The droplets showing a picture of the scene, painted again as it pushes in (refraction.ts), in a worker of their own:
+  // asked for once they'd have moved LENS_STEP px (half a screen px: steps too small to see), so as often as the push-in
+  // is quick (up to every other frame or so at its quickest on a big window; at its turns, hardly at all), one at a time;
+  // or when the fog has thickened (they're as hazy as it is). Not while a new pane is on its way (a new cover, a resize),
+  // nor while the page is hidden. Each is laid onto the droplets' canvas where they are (refreshLenses).
+  useEffect(() => {
+    const worker = createRefraction();
+    refractor.current = worker;
+    let alive = true;
+    const take = (painted: Awaited<ReturnType<typeof worker.paint>>) => {
+      const at = lensAtlas.current;
+      if (!alive || !painted || !at || at.pane !== painted.pane) return;
+      const next = (1 - at.shown) as 0 | 1;
+      const c = at.canvases[next];
+      const { atlas } = painted;
+      if (c.width !== atlas.width || c.height !== atlas.height) [c.width, c.height] = [atlas.width, atlas.height];
+      c.getContext("2d")!.putImageData(new ImageData(atlas.data, atlas.width, atlas.height), 0, 0);
+      lensAtlas.current = { ...at, shown: next, places: atlas.places, push: painted.push, hide: painted.hide };
+      requestAnimationFrame(() => alive && lensAtlas.current?.pane === painted.pane && refreshLenses());
+    };
+    const clock = ticker((now) => {
+      const at = lensAtlas.current;
+      const pane = lensPane.current;
+      const moving = pushIn.current.zoom > 0 && liveDrops.current;
+      if (!at || at.pane !== pane.id || worker.busy || buildGen.current !== swappedGen.current || document.hidden) return moving ? 33 : 250;
+      const hide = mixHide(hides.current, thickSrc.current ? thick.current : 0);
+      const push = pushAt(now + lensLag.current); // where the scene will be as it shows
+      const moved = lensShift(pane.reach, pane.k, pane.refraction, at.push.z, push.z);
+      if (moved < LENS_STEP && Math.abs(hide - at.hide) < 0.01) return moving ? 16 : 250;
+      const asked = performance.now();
+      void worker.paint(pane.id, hide, push).then((painted) => {
+        lensLag.current = performance.now() - asked;
+        take(painted);
+      });
+      return moving ? 16 : 250;
+    });
+    return () => {
+      alive = false;
+      clock.stop();
+      worker.dispose();
+      if (refractor.current === worker) refractor.current = null;
+    };
+  }, [pushAt, refreshLenses]);
   useEffect(() => {
     const build = async () => {
       const r = renderers.current;
@@ -820,23 +926,50 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       const params = f.fill ? fillParams(tuned, fillDropScale(W, H, bleed)) : f.centred ? fillParams(tuned, centredDropScale(f, W, H, bleed)) : tuned;
       const sides = wordmark ? landingSides(f) : null; // cover swap trial (the landing page, which has the wordmark)
       const src = padCover(art.img, coverPx, pad, sides ? LANDING_SOFT * coverPx : edgeSoft * q, sides);
+      // Droplets where the pane fades out round the cover (its edge bleed): each on the glass whole or not there at all
+      // (glass-edge.ts), all of them at the cover's edge, thinning out to none at the pane's, and none cut off by it.
+      // The cover keeps every droplet, even where the mist starts fading over it.
+      const dropFade = fadeStops(false, size, pad, f.fill);
+      const everyDrop = fogDrops(params);
+      type D = (typeof everyDrop)[number];
+      const whole = (d: D) => d.x - d.rx > 0 && d.x + d.rx < 1 && d.y - d.ry > 0 && d.y + d.ry < 1;
+      // None on the wordmark or round it (its zone): those reaching into it come off whole, as at the pane's edges.
+      const zone = wordmark ? wordmarkLayout({ x: beads.paneX, y: beads.paneY, k: size / span, W }).zone : null;
+      const onGlass = (d: D) => !(zone && touchesZone(d, size, zone)) && (f.fill || (whole(d) && keepDrop(d.i, pane, fadeAt(dropFade, size, d.x * size, d.y * size))));
+      const kept = everyDrop.filter(onGlass);
+      const dropped = everyDrop.filter((d) => !onGlass(d));
+      const thin = (c: HTMLCanvasElement) => thinDrops(c, kept, dropped, size, beads.box);
+      // The scene pushes in about its canvas's transform origin; in fog px, so the mist can be drawn in step, and the
+      // droplets see it pushed in (refraction.ts). Those big enough to see their picture of it move (LENS_MOVE_PX) are
+      // rendered apart (their atlas), for the push-in now: once the pane is up they're painted again as it goes on.
+      const [originX, originY] = getComputedStyle(baseRef.current!).transformOrigin.split(" ").map(parseFloat);
+      const origin = { ox: ((originX - beads.paneX) * size) / span, oy: ((originY - beads.paneY) * size) / span };
+      const keptAt = new Set(kept.map((d) => d.i));
+      const lensKept = lensDrops(params, size).filter((d) => keptAt.has(d.i) && d.rx * beads.box.k >= LENS_MOVE_PX);
+      const lensPush = { ...origin, z: zoomAt((performance.now() - shownAt.current) / 1000, pushIn.current.zoom, pushIn.current.secs) };
+      // Off (Tune → Fog → Droplets follow the zoom), they're rendered with the rest, standing still, as they always were.
+      const apart = liveNow;
       // Render off the main thread; what's on screen stays, drops still running, until the new panes arrive (a newer
       // build drops this one). Once the pane has thickened, a new cover waits for its thick pane too, so the fog doesn't
       // thin out while that's on its way.
       const gen = ++buildGen.current;
       const newCover = shownArt.current !== art;
-      const thickJob = thickOn ? r.thick.render({ src, size, scale: q, params: thickened(params, thickMax), view: beads.view }) : null;
+      const coverBox = { x: pad, y: pad, w: coverPx, h: coverPx };
+      // A centred cover's surround is painted in the worker too, from the pane it renders (fog-job.ts).
+      const surround = f.centred ? { frame: { side: f.side, ox: f.ox, oy: f.oy }, W, H, box: coverBox } : undefined;
+      // The thick pane's lenses are the same droplets (thickened: only the mist differs), painted with the rest as hazy as
+      // the fog is thick: rendered apart too, with none painted.
+      const thickJob = thickOn ? r.thick.render({ src, size, scale: q, params: thickened(params, thickMax), view: beads.view, ...(apart ? { lens: { drops: [], push: lensPush, from: LENS_MOVE_PX } } : {}) }) : null;
       const waitThick = newCover && thick.current > 0 ? thickJob : null;
-      const [out, thicker] = await Promise.all([r.base.render({ src, size, scale: q, params, view: beads.view }), waitThick]);
+      const [out, thicker] = await Promise.all([r.base.render({ src, size, scale: q, params, view: beads.view, surround, ...(apart ? { lens: { drops: lensKept, push: lensPush, from: LENS_MOVE_PX } } : {}) }), waitThick]);
       if (!out || gen !== buildGen.current) return;
-      if (newCover && held.current) {
-        await new Promise<void>((go) => released.current.push(go));
-        if (gen !== buildGen.current) return;
-      }
-      if (shownArt.current && newCover) freeze();
-      const { ctx } = fitCanvas(baseRef.current!);
-      painter.current = dropPainter(src, size, params, beads.box.k); // in the droplets' layer's px
-      hides.current = { base: opacity * 0.92, thick: thickened(params, thickMax).opacity * 0.92 };
+      const atlas = out.atlas ?? null;
+      // Everything the new pane needs is made first, off screen, what's showing left as it is: a few ms at a time between
+      // frames (slicer) once something is showing, so on the landing page it's ready while the wheel is still turning,
+      // and as it arrives only the swap is left. All at once as it arrived, it held the wheel up 70-130 ms in Safari
+      // just as it settled (2026-12-04). The first build, with nothing showing yet, goes straight through.
+      const pause = slicer(() => gen !== buildGen.current, shownArt.current ? 6 : Infinity);
+      const painterNext = dropPainter(src, size, params, beads.box.k); // in the droplets' layer's px
       // The fog's layers keep their full extent (the pane's soft edges are laid on after the mist is pushed in: compose);
       // the clear cover underneath, drawn into the scene once, gets them now.
       const layer = (data: Uint8ClampedArray<ArrayBuffer>, edges = false) => {
@@ -850,26 +983,29 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       // Underneath: the side tint (the window beside the cover in the colours of its edge there, as seen through the
       // mist: side-tint.ts; round a centred one, those colours in full out to the window's edges), then the clear
       // (dimmed) cover, with the same bleed.
-      const coverBox = { x: pad, y: pad, w: coverPx, h: coverPx };
-      const edgeCols = (side: Parameters<typeof tintColours>[3]) => tintColours(out.clear, size, coverBox, side, out.scene);
       const tg = f.centred ? null : tintGeometry(f, W, H, edge);
-      const painted = f.centred
-        ? paintSurround(f, Object.fromEntries(surroundSides(f, W, H).map((side) => [side, edgeCols(side)])), W, H)
-        : tg && sideTint > 0
-          ? paintTint(tg, edgeCols(tg.side), W, H, sideTint, sideTintFar)
-          : null;
-      tinted.current = painted && tintCanvas(painted);
-      drawBleed(ctx, art, f, W, H, glow, tinted.current);
-      paneBack.current = f.fill
+      const painted = f.centred ? (out.surround ?? null) : tg && sideTint > 0 ? paintTint(tg, tintColours(out.clear, size, coverBox, tg.side, out.scene), W, H, sideTint, sideTintFar) : null;
+      const tintedNext = painted && tintCanvas(painted);
+      if (!(await pause())) return;
+      // The scene canvas's picture, drawn off screen at its size (art.ts fitCanvas) and copied onto it as the cover goes up.
+      const ks = Math.min(2, dpr);
+      const sceneNext = blank(Math.round(W * ks), Math.round(H * ks));
+      const sctx = sceneNext.getContext("2d")!;
+      sctx.setTransform(ks, 0, 0, ks, 0, 0);
+      drawBleed(sctx, art, f, W, H, glow, tintedNext);
+      const paneBackNext = f.fill
         ? null
         : (() => {
-            const kb = baseRef.current!.width / W;
+            const kb = sceneNext.width / W;
             const back = blank(size);
-            back.getContext("2d")!.drawImage(baseRef.current!, (f.ox - edge) * kb, (f.oy - edge) * kb, span * kb, span * kb, 0, 0, size, size);
+            back.getContext("2d")!.drawImage(sceneNext, (f.ox - edge) * kb, (f.oy - edge) * kb, span * kb, span * kb, 0, 0, size, size);
             return back;
           })();
-      clearSrc.current = layer(out.clear, true);
-      clearRaw.current = layer(out.clear); // unfeathered, for the stage (misted)
+      if (!(await pause())) return;
+      const clearSrcNext = layer(out.clear, true);
+      if (!(await pause())) return;
+      const clearRawNext = layer(out.clear); // unfeathered, for the stage (misted)
+      if (!(await pause())) return;
       // The scene canvas is pushed in about its origin (up to 1 + zoom%), so its edges spread past the fog canvas, which
       // stays put; there the clear cover would show beside the fog's faded edge. It's left out of those strips (the fog
       // covers the rest of it, but where wipes and trails cut through), and fades back in from each strip's inner edge to
@@ -885,7 +1021,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
         const [r, b] = [spread(x0 + span - ox0, x0 + span < W), spread(y0 + span - oy0, y0 + span < H)];
         const inset = blank(size);
         const o = inset.getContext("2d")!;
-        o.drawImage(clearSrc.current, 0, 0);
+        o.drawImage(clearSrcNext, 0, 0);
         o.globalCompositeOperation = "destination-in";
         const fade = fadeStops(f.wide, size, pad, f.fill, !!f.centred);
         for (const [horizontal, cut0, cut1, stops] of [[true, l, r, fade.h], [false, t, b, fade.v]] as const) {
@@ -895,38 +1031,77 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
           o.fillStyle = g;
           o.fillRect(0, 0, size, size);
         }
-        ctx.drawImage(inset, f.ox - edge, f.oy - edge, span, span);
+        sctx.drawImage(inset, f.ox - edge, f.oy - edge, span, span);
+        freeCanvases(inset);
       }
-      // Droplets where the pane fades out round the cover (its edge bleed): each on the glass whole or not there at all
-      // (glass-edge.ts), all of them at the cover's edge, thinning out to none at the pane's, and none cut off by it.
-      // The cover keeps every droplet, even where the mist starts fading over it.
-      const dropFade = fadeStops(false, size, pad, f.fill);
-      const everyDrop = fogDrops(params);
-      type D = (typeof everyDrop)[number];
-      const whole = (d: D) => d.x - d.rx > 0 && d.x + d.rx < 1 && d.y - d.ry > 0 && d.y + d.ry < 1;
-      // None on the wordmark or round it (its zone): those reaching into it come off whole, as at the pane's edges.
-      const zone = wordmark ? wordmarkLayout({ x: beads.paneX, y: beads.paneY, k: size / span, W }).zone : null;
-      const onGlass = (d: D) => !(zone && touchesZone(d, size, zone)) && (f.fill || (whole(d) && keepDrop(d.i, pane, fadeAt(dropFade, size, d.x * size, d.y * size))));
-      const kept = everyDrop.filter(onGlass);
-      const dropped = everyDrop.filter((d) => !onGlass(d));
-      const thin = (c: HTMLCanvasElement) => thinDrops(c, kept, dropped, size, beads.box);
+      if (!(await pause())) return;
       // The droplets, in the droplets' layer's px.
       const beadLayer = (data: Uint8ClampedArray<ArrayBuffer>) => {
         const c = blank(beads.box.w, beads.box.h);
         c.getContext("2d")!.putImageData(new ImageData(data, beads.box.w, beads.box.h), 0, 0);
         return c;
       };
-      sceneSrc.current = layer(out.scene);
-      lensSrc.current = thin(beadLayer(out.lenses));
-      specksSrc.current = layer(out.specks);
-      edgeFade.current = f.fill ? null : (() => {
-        const m = blank(size);
-        const o = m.getContext("2d")!;
-        o.fillStyle = "#000";
-        o.fillRect(0, 0, size, size);
-        feather(o, f.wide, size, pad, f.fill, !!f.centred);
-        return m;
-      })();
+      const sceneSrcNext = layer(out.scene);
+      if (!(await pause())) return;
+      const lensSrcNext = thin(beadLayer(out.lenses));
+      const atlasNext = atlas && blank(atlas.width, atlas.height);
+      atlasNext?.getContext("2d")!.putImageData(new ImageData(atlas!.data, atlas!.width, atlas!.height), 0, 0);
+      if (!(await pause())) return;
+      const specksSrcNext = layer(out.specks);
+      if (!(await pause())) return;
+      const edgeFadeNext = f.fill
+        ? null
+        : (() => {
+            const m = blank(size);
+            const o = m.getContext("2d")!;
+            o.fillStyle = "#000";
+            o.fillRect(0, 0, size, size);
+            feather(o, f.wide, size, pad, f.fill, !!f.centred);
+            return m;
+          })();
+      // The thick pane's layers, likewise (null if superseded on the way).
+      type Thick = { scene: HTMLCanvasElement; lens: HTMLCanvasElement; specks: HTMLCanvasElement };
+      const thickLayers = async (t: FogResult, pause: () => Promise<boolean>): Promise<Thick | null> => {
+        if (!(await pause())) return null;
+        const scene = layer(t.scene);
+        if (!(await pause())) return null;
+        const lens = thin(beadLayer(t.lenses));
+        if (!(await pause())) return null;
+        const specks = layer(t.specks);
+        return { scene, lens, specks };
+      };
+      const thickNext = thicker && (await thickLayers(thicker, pause));
+      if (gen !== buildGen.current) return;
+      // A new cover on the landing page waits for the wheel to arrive at its song (`hold`).
+      if (newCover && held.current) {
+        await new Promise<void>((go) => released.current.push(go));
+        if (gen !== buildGen.current) return;
+      }
+      // The swap.
+      if (shownArt.current && newCover) freeze();
+      {
+        const { ctx } = fitCanvas(baseRef.current!); // the same size as sceneNext (the window's, unless it changed since)
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.drawImage(sceneNext, 0, 0);
+        ctx.restore();
+      }
+      freeCanvases(sceneNext, paneBack.current, clearSrc.current, clearRaw.current, sceneSrc.current, lensSrc.current, specksSrc.current, edgeFade.current);
+      painter.current = painterNext;
+      hides.current = { base: opacity * 0.92, thick: thickened(params, thickMax).opacity * 0.92 };
+      tinted.current = tintedNext;
+      paneBack.current = paneBackNext;
+      clearSrc.current = clearSrcNext;
+      clearRaw.current = clearRawNext;
+      sceneSrc.current = sceneSrcNext;
+      lensSrc.current = lensSrcNext;
+      freeCanvases(...(lensAtlas.current?.canvases ?? []));
+      lensAtlas.current = atlas && atlasNext ? { canvases: [atlasNext, blank(atlas.width, atlas.height)], shown: 0, places: atlas.places, push: lensPush, hide: opacity * 0.92, pane: gen } : null;
+      lensPane.current = { id: gen, reach: lensReach(lensKept, origin), k: beads.box.k, refraction: params.refraction };
+      if (atlas) refractor.current?.pane(gen, { src, size, params: { refraction: params.refraction, brightness: params.brightness }, box: beads.box, drops: lensKept });
+      swappedGen.current = gen;
+      specksSrc.current = specksSrcNext;
+      edgeFade.current = edgeFadeNext;
       // Keep earlier wipes and run trails across rebuilds, resizes and bleed changes, pinned to the cover.
       const was = geom.current;
       const carry = (old: FadingLayer | null) => {
@@ -978,19 +1153,18 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
         [c.width, c.height] = [beads.box.w, beads.box.h];
         Object.assign(c.style, { left: `${beads.css.left}px`, top: `${beads.css.top}px`, width: `${beads.css.width}px`, height: `${beads.css.height}px` });
       }
-      // The scene pushes in about its canvas's transform origin; in fog px, so the mist can be drawn in step.
-      const [originX, originY] = getComputedStyle(baseRef.current!).transformOrigin.split(" ").map(parseFloat);
-      zoom.current.ox = ((originX - beads.paneX) * size) / span;
-      zoom.current.oy = ((originY - beads.paneY) * size) / span;
+      zoom.current.ox = origin.ox;
+      zoom.current.oy = origin.oy;
       zoom.current.reach = Math.max(Math.hypot(originX, originY), Math.hypot(W - originX, originY), Math.hypot(originX, H - originY), Math.hypot(W - originX, H - originY));
       // The thick pane: a new cover's own if it came along, else none until it lands. Settings changes keep the previous
       // one meanwhile, stretched to the new size.
-      const setThick = (t: FogResult | null) => {
-        thickSrc.current = t && layer(t.scene);
-        thickLensSrc.current = t && thin(beadLayer(t.lenses));
-        thickSpecksSrc.current = t && layer(t.specks);
+      const setThick = (t: Thick | null) => {
+        freeCanvases(thickSrc.current, thickLensSrc.current, thickSpecksSrc.current);
+        thickSrc.current = t?.scene ?? null;
+        thickLensSrc.current = t?.lens ?? null;
+        thickSpecksSrc.current = t?.specks ?? null;
       };
-      if (!thickJob || waitThick) setThick(thicker);
+      if (!thickJob || waitThick) setThick(thickNext);
       else if (newCover) setThick(null);
       // The drops runs left on the glass see the new cover through them, each still as strong as it was.
       if (newCover) {
@@ -1001,7 +1175,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
         };
         rested.current = rested.current.filter(({ at }) => shows(at));
         const hide = mixHide(hides.current, thickSrc.current ? thick.current : 0);
-        if (rested.current.length) rd.repaint((g) => rested.current.forEach(({ d, at }) => paintBead(g, painter.current!, beads.box, d, at, d.e, hide, 1)));
+        if (rested.current.length) rd.repaint((g) => rested.current.forEach(({ d, at }) => paintBead(g, painter.current!, beads.box, d, at, d.e, hide, 1, lensPush)));
       }
       if (grown.current.length) paintGrown(); // the new cover through them, at the new size
       drawNow(); // at once: the canvas was just cleared (resized)
@@ -1017,9 +1191,11 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       shownArt.current = art;
       thaw();
       if (thickJob && !waitThick)
-        void thickJob.then((t) => {
+        void thickJob.then(async (t) => {
           if (!t || gen !== buildGen.current) return;
-          setThick(t);
+          const next = await thickLayers(t, slicer(() => gen !== buildGen.current));
+          if (!next || gen !== buildGen.current) return;
+          setThick(next);
           compose();
         });
     };
@@ -1057,7 +1233,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       observer.disconnect();
       dppx.removeEventListener("change", onDppx);
     };
-  }, [art, layout, wordmark, compose, drawNow, settle, paintGrown, write, updateHaze, freeze, thaw, density, opacity, blur, bloom, drops, dropSize, refraction, trails, patchiness, brightness, pane, glow, bleed, edgeSoft, thickOn, thickMax, zoomPct, sideTint, sideTintFar]);
+  }, [art, layout, wordmark, compose, drawNow, settle, paintGrown, write, updateHaze, freeze, thaw, density, opacity, blur, bloom, drops, dropSize, refraction, trails, patchiness, brightness, pane, glow, bleed, edgeSoft, thickOn, thickMax, zoomPct, sideTint, sideTintFar, liveNow]);
 
   // Wiping. With a mouse: click and drag. With a finger (or pen) on a song page that fits the window (nothing to scroll:
   // upright phones, tablets): rest, rub or drag along to wipe, from where it pressed; a finger thrown off swipes instead,
@@ -1817,14 +1993,14 @@ let spriteCanvas: HTMLCanvasElement | null = null;
  * Draws a drop with the droplet painter (so it looks exactly as its droplet was baked into the fog) at its current
  * place and size, `e` its elongation, at `alpha` (the fog layer's edge fade there).
  */
-function paintDrop(ctx: CanvasRenderingContext2D, paint: ReturnType<typeof dropPainter>, d: Pick<Drip, "wob" | "ph">, at: { x: number; y: number; r: number }, e: number, hide: number, alpha: number): [number, number, number, number] {
+function paintDrop(ctx: CanvasRenderingContext2D, paint: ReturnType<typeof dropPainter>, d: Pick<Drip, "wob" | "ph">, at: { x: number; y: number; r: number }, e: number, hide: number, alpha: number, push?: Push): [number, number, number, number] {
   const ry = at.r * e;
   const box = Math.ceil(Math.max(at.r, ry) * (1 + d.wob * 1.5) + 2);
   const w = 2 * box + 1;
   const ox = Math.floor(at.x) - box;
   const oy = Math.floor(at.y) - box;
   const img = new ImageData(w, w);
-  paint({ cx: at.x, cy: at.y, rx: at.r, ry, wob: d.wob, ph: d.ph }, hide, img.data, w, w, ox, oy, false);
+  paint({ cx: at.x, cy: at.y, rx: at.r, ry, wob: d.wob, ph: d.ph }, hide, img.data, w, w, ox, oy, false, undefined, push);
   if (!spriteCanvas || spriteCanvas.width < w) spriteCanvas = blank(Math.max(w, 64));
   const g = spriteCanvas.getContext("2d")!;
   g.clearRect(0, 0, w, w);
@@ -1840,11 +2016,25 @@ function paintDrop(ctx: CanvasRenderingContext2D, paint: ReturnType<typeof dropP
  * paintDrop on the droplets' layer: `at` in fog px, drawn in the layer's px (the painter's: dropPainter's k). Returns
  * where it drew, in the layer's px.
  */
-function paintBead(ctx: CanvasRenderingContext2D, paint: ReturnType<typeof dropPainter>, box: BeadBox, d: Pick<Drip, "wob" | "ph">, at: { x: number; y: number; r: number }, e: number, hide: number, alpha: number) {
+function paintBead(ctx: CanvasRenderingContext2D, paint: ReturnType<typeof dropPainter>, box: BeadBox, d: Pick<Drip, "wob" | "ph">, at: { x: number; y: number; r: number }, e: number, hide: number, alpha: number, push?: Push) {
   ctx.setTransform(1, 0, 0, 1, -box.x, -box.y);
-  const [x, y, w, h] = paintDrop(ctx, paint, d, { x: at.x * box.k, y: at.y * box.k, r: at.r * box.k }, e, hide, alpha);
+  const [x, y, w, h] = paintDrop(ctx, paint, d, { x: at.x * box.k, y: at.y * box.k, r: at.r * box.k }, e, hide, alpha, push);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   return [x - box.x, y - box.y, w, h] as [number, number, number, number];
+}
+
+/** The atlas's droplets laid onto the droplets' canvas in their places (refraction.ts paintLenses). */
+function drawLenses(g: CanvasRenderingContext2D, at: { canvases: [HTMLCanvasElement, HTMLCanvasElement]; shown: 0 | 1; places: Int32Array }) {
+  const src = at.canvases[at.shown];
+  const p = at.places;
+  for (let n = 0; n < p.length; n += PLACE) g.drawImage(src, p[n + 4], p[n + 5], p[n + 2], p[n + 3], p[n], p[n + 1], p[n + 2], p[n + 3]);
+}
+
+/** Where the atlas's droplets go on the droplets' canvas, [x, y, w, h] each. */
+function lensBoxes(p: Int32Array): [number, number, number, number][] {
+  const out: [number, number, number, number][] = [];
+  for (let n = 0; n < p.length; n += PLACE) out.push([p[n], p[n + 1], p[n + 2], p[n + 3]]);
+  return out;
 }
 
 type Face = (typeof FOG_FONTS)[number];
@@ -2323,6 +2513,7 @@ function thinDrops(c: HTMLCanvasElement, kept: ReturnType<typeof fogDrops>, drop
   g.globalCompositeOperation = "destination-in";
   g.drawImage(m, 0, 0);
   g.globalCompositeOperation = "source-over";
+  freeCanvases(m);
   return c;
 }
 
@@ -2367,7 +2558,10 @@ function padCover(img: HTMLImageElement, coverPx: number, pad: number, soft: num
   cover.width = cover.height = coverPx;
   cover.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(sampleSquare(img, coverPx)), coverPx, coverPx), 0, 0);
   const size = coverPx + 2 * pad;
-  return padSquare(cover, pad, soft, sides).getContext("2d")!.getImageData(0, 0, size, size).data;
+  const padded = padSquare(cover, pad, soft, sides);
+  const px = padded.getContext("2d")!.getImageData(0, 0, size, size).data;
+  freeCanvases(cover, padded);
+  return px;
 }
 
 /**
@@ -2400,6 +2594,7 @@ export function padSquare(cover: HTMLCanvasElement, pad: number, soft: number, s
     x.drawImage(cover, sx, sy, 1, 1, dx, dy, pad, pad); // corners
   }
   drawBlurred(o, ext, { x: 0, y: 0, w: size, h: size }, { x: 0, y: 0, w: size, h: size }, Math.max(6, pad * 0.35));
+  freeCanvases(ext);
   // The crisp cover, its outer band faded so it melts into the blurred margin.
   const s = Math.min(coverPx / 2, soft) / coverPx;
   if (s > 0 && sides) {
