@@ -36,12 +36,19 @@ export const GLASS_PARAMS: Param[] = [
   { key: "clearBlur", label: "Blur", min: 0, max: 16, step: 0.25, value: 12, unit: "px", when: "clear" }, // the user's (2026-12-03; was 6)
   // Under the pointer (where there is one) a tile frosts over, easing in and out with its hover.
   { key: "clearHoverBlur", label: "Blur on hover", min: 0, max: 24, step: 0.25, value: 24, unit: "px", when: "clear" },
+  // And lightens, its haze going whiter by this much: blur alone, even at its most, didn't show the hover enough (the
+  // user's, 2026-12-04; it had gone 0.035 whiter).
+  { key: "clearHoverLight", label: "Lighten on hover", min: 0, max: 0.4, step: 0.005, value: 0.15, when: "clear" }, // the user's (2026-12-04; was 0.12)
+  // How long a hover takes to come on and go off (the blur, the fill, the rim, a tile's lift; the search bar's circles
+  // and title too), on CSS's ease: 600 ms, smoother and longer than the 320 ms (420 for the lift) it was (the user's,
+  // 2026-12-04).
+  { key: "hoverMs", label: "Hover transition", min: 150, max: 1500, step: 10, value: 400, unit: "ms" }, // the user's (2026-12-04; was 600)
   { key: "clearOpenBlur", label: "Blur on the open card", min: 0, max: 24, step: 0.25, value: 12, unit: "px", when: "clear" }, // the user's (2026-12-03; 10 on 2026-12-02, 6 before)
   { key: "clearSaturate", label: "Saturation", min: 0.5, max: 1.5, step: 0.05, value: 1.5, unit: "×", when: "clear" },
-  { key: "clearDim", label: "Darken behind", min: 0.5, max: 1.2, step: 0.01, value: 0.8, unit: "×", when: "clear" }, // the user's (2026-12-03; was 1)
+  { key: "clearDim", label: "Darken behind", min: 0.5, max: 1.2, step: 0.01, value: 0.75, unit: "×", when: "clear" }, // the user's (2026-12-04; 0.8 on 2026-12-03, 1 before)
   // Black below zero, white above (as Fill below): over the darkened backdrop.
-  { key: "clearTint", label: "Haze (dark – light)", min: -0.5, max: 0.3, step: 0.005, value: 0.14, when: "clear" }, // the user's (2026-12-03; was 0.1)
-  { key: "clearRim", label: "Rim light", min: 0, max: 1, step: 0.05, value: 0, when: "clear" }, // none, the user's (2026-12-03; 0.2 on 2026-12-02, 0.1 before)
+  { key: "clearTint", label: "Haze (dark – light)", min: -0.5, max: 0.3, step: 0.005, value: 0.15, when: "clear" }, // the user's (2026-12-04; 0.14 on 2026-12-03, 0.1 before)
+  { key: "clearRim", label: "Rim light", min: 0, max: 1, step: 0.05, value: 0.1, when: "clear" }, // the user's (2026-12-04; none on 2026-12-03, 0.2 on 2026-12-02, 0.1 before)
   { key: "clearGlow", label: "Glow inside the rim", min: 0, max: 0.5, step: 0.01, value: 0, when: "clear" }, // none, the user's (2026-12-02; was 0.1)
   // Canvas UI's glass on the cards (the tiles and the open card; the player keeps Liquid Glass). Its own values are
   // Tailwind's backdrop-blur-md (12px), bg-black/25 and border-white/10, nothing lifted or saturated (lift 1, saturation
@@ -71,7 +78,7 @@ export const GLASS_PARAMS: Param[] = [
   { key: "vibrancy", label: "Vibrancy", min: 0.5, max: 2.5, step: 0.05, value: 1.5, when: "!clear" },
   { key: "shade", label: "Shade bright backdrops", min: 0, max: 1, step: 0.05, value: 0, when: "!clear" },
   { key: "dim", label: "Dim behind an open card", min: 0, max: 0.9, step: 0.05, value: 0.7 },
-  { key: "blurBehind", label: "Blur behind an open card", min: 0, max: 24, step: 0.5, value: 8, unit: "px" }, // the user's (2026-12-02; was 6)
+  { key: "blurBehind", label: "Blur behind an open card", min: 0, max: 24, step: 0.5, value: 12, unit: "px" }, // the user's (2026-12-04; 8 on 2026-12-02, 6 before)
   // More frost and a fuller fill on the open card: less of the page shows through it.
   { key: "openOpacity", label: "Open card opacity", min: 0, max: 1, step: 0.05, value: 0.8, when: "!clear" },
 ];
@@ -125,6 +132,10 @@ export type GlassLook = {
   inner: number;
   /** The frost under the pointer (a tile's hover); the frost itself where it doesn't change. */
   hoverFrost: number;
+  /** The fill under the pointer (fillColor); the fill itself where it doesn't change. */
+  hoverFill: number;
+  /** How long the hover takes to come on and go off, ms (as --hover-ms, for globals.css). */
+  hoverMs: number;
 };
 
 /** How far the preview player's cover sits from the bar's edges (left, top and bottom alike). */
@@ -147,18 +158,19 @@ export function glassLook(kind: GlassKind, s: Params): GlassLook {
   // Clear glass: every pane the same, as in the app, but for the open card's heavier blur; the lens, where there is one,
   // is each pane's own.
   if (s.clear)
-    return { ...lens, frost: kind === "expanded" ? s.clearOpenBlur : s.clearBlur, glow: 0, light: s.clearRim, dispersion: 0, fill: s.clearTint, vibrancy: s.clearSaturate, shade: 0, canvas: false, lift: s.clearDim, ring: 0, clear: true, inner: s.clearGlow, hoverFrost: kind === "expanded" ? s.clearOpenBlur : kind === "card" ? s.clearHoverBlur : s.clearBlur };
+    return { ...lens, frost: kind === "expanded" ? s.clearOpenBlur : s.clearBlur, glow: 0, light: s.clearRim, dispersion: 0, fill: s.clearTint, vibrancy: s.clearSaturate, shade: 0, canvas: false, lift: s.clearDim, ring: 0, clear: true, inner: s.clearGlow, hoverFrost: kind === "expanded" ? s.clearOpenBlur : kind === "card" ? s.clearHoverBlur : s.clearBlur, hoverFill: kind === "card" ? s.clearTint + s.clearHoverLight : s.clearTint, hoverMs: s.hoverMs };
   // The open card is the same as its tile here, so it grows out of it with nothing changing on the way.
   if (s.canvas && kind !== "player")
-    return { radius: k.radius, bezel: 0, shape: "soft", refraction: 0, frost: s.canvasBlur, glow: 0, light: 0, dispersion: 0, fill: s.canvasFill, vibrancy: s.canvasSaturate, shade: 0, canvas: true, lift: s.canvasLift, ring: s.canvasBorder, clear: false, inner: 0, hoverFrost: s.canvasBlur };
+    return { radius: k.radius, bezel: 0, shape: "soft", refraction: 0, frost: s.canvasBlur, glow: 0, light: 0, dispersion: 0, fill: s.canvasFill, vibrancy: s.canvasSaturate, shade: 0, canvas: true, lift: s.canvasLift, ring: s.canvasBorder, clear: false, inner: 0, hoverFrost: s.canvasBlur, hoverFill: s.canvasFill + 0.035, hoverMs: s.hoverMs };
   const frost = s.frost * k.frost + (kind === "expanded" ? 14 * s.openOpacity : 0);
+  const fill = s.fill + k.fill + (kind === "expanded" ? 0.1 * s.openOpacity : 0);
   return {
     ...lens,
     frost,
     glow: s.glow,
     light: s.light,
     dispersion: s.dispersion,
-    fill: s.fill + k.fill + (kind === "expanded" ? 0.1 * s.openOpacity : 0),
+    fill,
     vibrancy: s.vibrancy,
     shade: s.shade,
     canvas: false,
@@ -167,6 +179,8 @@ export function glassLook(kind: GlassKind, s: Params): GlassLook {
     clear: false,
     inner: 0,
     hoverFrost: frost,
+    hoverFill: fill + 0.035,
+    hoverMs: s.hoverMs,
   };
 }
 

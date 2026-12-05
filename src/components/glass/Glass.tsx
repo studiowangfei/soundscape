@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { TuneSection } from "../backdrops/Backdrop";
 import type { Params } from "../backdrops/params";
+import { cubicBezier } from "../landing/sweep";
 import { displacementMap, lensProfile, type EdgeShape } from "./map";
 import { fallbackFilter, fillColor, GLASS_PARAMS, GLASS_STORE, glassDefaults, glassLook, glassToSave, readGlass, shadeCurve, type GlassKind, type GlassLook } from "./settings";
 
@@ -99,7 +100,8 @@ export type Glass = {
 };
 
 /** How long the frost takes to ease in or out under the pointer (the hover's own transitions: globals.css). */
-const FROST_MS = 320;
+/** The hover's curve: CSS's `ease`, as globals.css eases the rest of it. */
+const HOVER_EASE = cubicBezier(0.25, 0.1, 0.25, 1);
 
 /**
  * A pane of the given kind (card, open card or player), sized to its element. `sync`: draw the refraction before the
@@ -207,8 +209,8 @@ export function useGlass(kind: GlassKind, { sync = false, look: given, quantize 
     const from = frostNow.current;
     const start = performance.now();
     const step = (now: number) => {
-      const t = Math.min(1, (now - start) / FROST_MS);
-      setFrost(from + (px - from) * (1 - (1 - t) ** 3)); // easing out, as the hover's lift does
+      const t = Math.min(1, (now - start) / look.hoverMs);
+      setFrost(from + (px - from) * HOVER_EASE(t)); // in step with the rest of the hover (globals.css --hover-ms)
       if (t < 1) tween.current = requestAnimationFrame(step);
     };
     if (Math.abs(px - from) > 0.01) tween.current = requestAnimationFrame(step);
@@ -217,7 +219,8 @@ export function useGlass(kind: GlassKind, { sync = false, look: given, quantize 
   const style = {
     borderRadius: look.radius,
     "--glass-fill": fillColor(look.fill),
-    "--glass-fill-hover": fillColor(look.fill + 0.035),
+    "--glass-fill-hover": fillColor(look.hoverFill),
+    "--hover-ms": `${look.hoverMs}ms`,
     "--glass-fallback": fallbackFilter(look),
     "--glass-filter": canvas ? canvasFilter(look.frost) : `url(#${id})`,
     // Canvas UI's glass and Clear glass cast no shadow (the app's tiles and open card have none).
