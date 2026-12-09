@@ -342,7 +342,7 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
         <div data-wipe-hold className={`${fade} ${out === "landing" ? "opacity-0" : ""} px-page ${foot ? "order-4 pb-[max(24px,env(safe-area-inset-bottom))] phone:pb-[max(13px,env(safe-area-inset-bottom))]" : `order-1 mt-[45px] phone:mt-0 ${playerBelow ? "phone:order-4 phone:pb-[max(13px,env(safe-area-inset-bottom))]" : ""}`}`}>
           {/* With a centred title (Tune → Song page: title between, centred; or at the left, on phones), centred too. */}
           <Entrance stayFrom="song" className={centred ? "flex justify-center" : top === "between" ? "phone:flex phone:justify-center" : ""}>
-            <PreviewBar cover={backdrop.cover} coverDrift={turnTune.coverDrift} preview={entry.preview} nav={nav} links={streamLinks(entry)} onSkip={(href, to, dir) => go(href, "song", to, { dir })} row={songTop.player === "row"} />
+            <PreviewBar cover={backdrop.cover} coverDrift={turnTune.coverDrift} preview={entry.preview} youtubeUrl={entry.youtubeUrl} nav={nav} links={streamLinks(entry)} onSkip={(href, to, dir) => go(href, "song", to, { dir })} row={songTop.player === "row"} />
           </Entrance>
         </div>
         <CardGrid
