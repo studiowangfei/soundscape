@@ -6,6 +6,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { buildCoverWebps } from "../src/content/cover-build";
+import { buildShareImages, SHARE_DIR } from "../src/content/share-images";
 import { CONTENT_DIR } from "../src/content/load";
 
 for (const dir of ["covers", "posters", "icons"]) {
@@ -28,4 +29,22 @@ for (const dir of ["covers", "posters", "icons"]) {
   }
   for (const f of files) await fs.copyFile(path.join(from, f), path.join(to, f));
   console.log(`synced ${files.length} ${dir} to public/${dir}`);
+}
+
+// The pictures a share needs (src/content/share-images.ts): each cover's link preview and its picture for posting, in
+// public/share, named by a fingerprint of the cover. Emptied first, as above; fails the build if one can't be made.
+{
+  const from = path.join(CONTENT_DIR, "covers");
+  const to = path.resolve(process.cwd(), "public", SHARE_DIR);
+  await fs.rm(to, { recursive: true, force: true });
+  await fs.mkdir(to, { recursive: true });
+  const entries = await fs.readdir(from, { withFileTypes: true }).catch(() => []);
+  let bytes = 0;
+  let count = 0;
+  for (const e of entries.filter((e) => e.isFile() && !e.name.startsWith("."))) {
+    const made = await buildShareImages(path.join(from, e.name), to, path.parse(e.name).name);
+    bytes += made.wide.bytes + made.square.bytes;
+    count += 2;
+  }
+  console.log(`made ${count} share pictures (${(bytes / 1024 / 1024).toFixed(1)} MB) in public/${SHARE_DIR}`);
 }
