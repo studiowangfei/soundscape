@@ -12,19 +12,22 @@ import { cardMedia, RowTileFace } from "./CardTile";
 import { ROW_LABEL, TYPE_LABEL } from "./meta";
 import { flip, morphFrame, type Box, type Flip } from "./morph";
 import { PosterStage } from "./PosterStage";
-import { isEntryCard, rowCardLabel, type RowCard } from "./row";
+import { isEntryCard, rowCardLabel, type RowCard, type VisitorCard } from "./row";
 import { DETAIL_BODY as BODY, DETAIL_HEADLINE as HEADLINE, DETAIL_LABEL as LABEL } from "./styles";
-import type { VisitorComment } from "@/content/visitors";
 import { keyStaysInForm, startsInField } from "./form";
 import { linkParts } from "./linkify";
 import { VisitorForm } from "./VisitorForm";
 import { pagerFade, pagerStep, SidewaysWheel, SWIPE_DISTANCE } from "./switch";
 import { wheelAction } from "../landing/wheel";
 import { CjkMedium } from "../CjkMedium";
+import { cardPath, songPath } from "../share/share";
+import { CardShareButton } from "../share/CardShareButton";
 
 type Props = {
   /** One of the entry's cards, a visitor's comment, or the end card (its form). */
   card: RowCard;
+  /** Its song, for its address (its history step carries it: components/share/share.ts cardPath). */
+  slug: string;
   /** Where the tile is now (it's measured again for the way back), and its frost if a hover has changed it. */
   tile: () => Box & { frost?: number };
   /** Called once the card has shrunk back into its tile. */
@@ -92,7 +95,7 @@ function holdPage() {
  * swipe back close it rather than leave the song), or, by touch, dragging it down from the top of its content. The page
  * behind is out of reach meanwhile (inert).
  */
-export function CardDetail({ card, tile, onClosed, short = false, step, enter = 0, from = 0, leaving, onGone }: Props) {
+export function CardDetail({ card, slug, tile, onClosed, short = false, step, enter = 0, from = 0, leaving, onGone }: Props) {
   const glass = useGlass("expanded", { sync: true });
   const settings = useGlassSettings();
   const [revealed, setRevealed] = useState(false);
@@ -247,15 +250,18 @@ export function CardDetail({ card, tile, onClosed, short = false, step, enter = 
   // the last one's step rather than adding one, so Back still closes. (Once, even when React runs this twice in
   // development.) Never again for a page re-rendering: a Back (or a click outside) makes Next re-render the page before
   // the popstate arrives, with its own history state in place of ours, and running this again then put the card's
-  // step straight back, so the card never closed. `dismiss` is read through a ref for that reason.
+  // step straight back, so the card never closed. `dismiss` is read through a ref for that reason. The step carries the
+  // card's own address (the end card's is the song's), so the address bar shows the open card, and a reload or a copied
+  // address opens it again (app/songs/[slug]/[card]); closing goes back to the song's step, and its address.
   const dismissRef = useRef(dismiss);
   useEffect(() => {
     dismissRef.current = dismiss;
   });
   useEffect(() => {
     if (history.state?.soundscapeCard !== card.id) {
-      if (enter) history.replaceState({ soundscapeCard: card.id }, "");
-      else history.pushState({ soundscapeCard: card.id }, "");
+      const url = card.type === "end" ? songPath(slug) : cardPath(slug, card.id);
+      if (enter) history.replaceState({ soundscapeCard: card.id }, "", url);
+      else history.pushState({ soundscapeCard: card.id }, "", url);
     }
     const onPop = () => {
       if (!leavingRef.current) dismissRef.current();
@@ -384,6 +390,7 @@ export function CardDetail({ card, tile, onClosed, short = false, step, enter = 
     // the field (a second Escape closes).
     const onKey = (e: KeyboardEvent) => {
       if (leavingRef.current) return;
+      if (document.querySelector("[data-share-sheet]")) return; // the share sheet over it has the keys (share/ShareSheet.tsx)
       if (keyStaysInForm(e)) {
         if (e.key === "Escape") (e.target as HTMLElement).blur();
         return;
@@ -473,12 +480,16 @@ export function CardDetail({ card, tile, onClosed, short = false, step, enter = 
                   ))}
               </div>
 
-              <div className="mt-auto px-8 pt-8 pb-8">
-                <Attribution card={entry} expanded />
+              {/* Its source line, and Share at its right end (share/CardShareButton.tsx). */}
+              <div className="mt-auto flex items-center gap-3 px-8 pt-8 pb-8">
+                <div className="min-w-0 flex-1">
+                  <Attribution card={entry} expanded />
+                </div>
+                <CardShareButton card={entry} />
               </div>
               </>
             ) : card.type === "visitor" ? (
-              <VisitorDetail comment={card.comment} />
+              <VisitorDetail card={card} />
             ) : card.type === "end" ? (
               <VisitorForm song={card.song} />
             ) : null}
@@ -501,15 +512,19 @@ export function CardDetail({ card, tile, onClosed, short = false, step, enter = 
  * A visitor's comment, opened: the label, the comment quoted as a comment card's is (any web address in it a link, opening
  * in a new tab), and its source line (Soundscape · name · day).
  */
-function VisitorDetail({ comment }: { comment: VisitorComment }) {
+function VisitorDetail({ card }: { card: VisitorCard }) {
+  const { comment } = card;
   return (
     <>
       <div className="flex flex-col gap-5 px-8 pt-8">
         <p className={LABEL}>{ROW_LABEL.visitor}</p>
         <Quote text={comment.text} links />
       </div>
-      <div className="mt-auto px-8 pt-8 pb-8">
-        <VisitorAttribution comment={comment} expanded />
+      <div className="mt-auto flex items-center gap-3 px-8 pt-8 pb-8">
+        <div className="min-w-0 flex-1">
+          <VisitorAttribution comment={comment} expanded />
+        </div>
+        <CardShareButton card={card} />
       </div>
     </>
   );

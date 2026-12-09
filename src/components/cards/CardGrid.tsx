@@ -18,9 +18,10 @@ const STEP = 250 + 13;
  * browser's back/forward (overscroll-x-contain). Up and down on it, a finger's or a trackpad's, do nothing (they turn
  * the song elsewhere: useSongTurn), but for a mouse wheel, which has no other way along the row: over it, it moves the
  * row a card per notch. `cards`: the song's own, then visitors' comments, then the end card (row.ts). `mobile`: the cards' variant on
- * phones (Tune → Cards). `style`: the row's own (the page's exit drift).
+ * phones (Tune → Cards). `style`: the row's own (the page's exit drift). `slug`: the song, for the open card's address.
+ * `openOnArrival`: a card to open once the cards have come in (the page was reached by its address: app/songs/[slug]/[card]).
  */
-export function CardGrid({ cards, mobile = "standard", className = "", style }: { cards: RowCard[]; mobile?: MobileCard; className?: string; style?: React.CSSProperties }) {
+export function CardGrid({ cards, slug, openOnArrival, mobile = "standard", className = "", style }: { cards: RowCard[]; slug: string; openOnArrival?: string; mobile?: MobileCard; className?: string; style?: React.CSSProperties }) {
   const short = mobile === "short";
   // The cards rise once the page's arrival has got going (partway into the cover's move, coming from another page).
   const { entranceDelay } = useStage();
@@ -48,6 +49,25 @@ export function CardGrid({ cards, mobile = "standard", className = "", style }: 
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+
+  // Reached by a card's address: once that card's tile has risen into place (the cards' entrance), it opens as a tap
+  // opens it, growing out of its tile, brought into view in the row first (the row only, never the page). Once.
+  useEffect(() => {
+    const tile = openOnArrival ? row.current?.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(openOnArrival)}"]`) : null;
+    if (!tile || !openOnArrival) return;
+    let gone = false;
+    void Promise.all(tile.getAnimations().map((a) => a.finished)).then(() => {
+      const el = row.current;
+      if (gone || !el) return;
+      const [r, t] = [el.getBoundingClientRect(), tile.getBoundingClientRect()];
+      el.scrollBy({ left: t.left - r.left - (r.width - t.width) / 2, behavior: "instant" });
+      tiles.current.set(openOnArrival, tile);
+      setOpened({ id: openOnArrival, uid: ++uid.current, enter: 0, from: 0 });
+    }, () => {});
+    return () => void (gone = true);
+    // Only on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Where the open card's tile is, and its frost if a hover has changed it (data-frost: glass/Glass.tsx frostTo).
@@ -95,6 +115,7 @@ export function CardGrid({ cards, mobile = "standard", className = "", style }: 
             <CardDetail
               key={o.uid}
               card={card}
+              slug={slug}
               tile={tileBox}
               short={short}
               enter={o.enter}
@@ -107,6 +128,7 @@ export function CardGrid({ cards, mobile = "standard", className = "", style }: 
           <CardDetail
             key={o.uid}
             card={card}
+            slug={slug}
             tile={tileBox}
             short={short}
             enter={o.enter}

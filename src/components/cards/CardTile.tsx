@@ -171,6 +171,7 @@ export function CardTile({ card, index, delay = 0, snap = "first", short = false
       style={{ ...style, "--rise-delay": `${Math.round(delay) + index * 60}ms` } as CSSProperties}
       className={`glass glass-hover glass-rise relative block h-[250px] w-[250px] shrink-0 ${short ? "phone:h-[182px]" : ""} ${SNAP[snap]} overflow-hidden text-left select-none [-webkit-touch-callout:none] ${hidden ? "invisible" : ""}`}
       aria-label={rowCardLabel(card)}
+      data-card-id={card.id}
     >
       {filter}
       <RowTileFace card={card} short={short} />
