@@ -22,9 +22,6 @@ export type CoverSize = (typeof COVER.sizes)[number];
 export const SMALL_COVERS: Record<string, string> = {
   "ryuichi-sakamoto-once-in-a-lifetime": "Left Handed Dream: a 422×368 scan is all that exists",
   "david-lang-sumi-jo-simple-song-3": "Youth (Original Soundtrack Album): Deezer's 1,000 px is the largest anywhere",
-  // Temporary (Fei, 2026-12-08): QQ Music's 500 px is the largest artwork anywhere for this album; replace when a
-  // ≥1,200 px source or scan appears.
-  "mu-liang-wen-wang-ba-bu-duan": "暮良文王 (2003): QQ Music's 500 px is the largest anywhere, for now",
 };
 
 /** The smallest a song's cover may be on its longest side. */
