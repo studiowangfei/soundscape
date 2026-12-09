@@ -84,13 +84,13 @@ export const PARAMS = {
   ],
   fog: [
     { key: "density", label: "Mist thickness", min: 0, max: 1, step: 0.02, value: 0 },
-    { key: "opacity", label: "Mist opacity", min: 0, max: 1, step: 0.02, value: 0 }, // none, the user's (2026-12-04; 0.1 on 2026-12-03, 0 on 2026-12-02)
+    { key: "opacity", label: "Mist opacity", min: 0, max: 1, step: 0.02, value: 0.1 }, // the user's (2026-12-09; 0 on 2026-12-04, 0.1 on 2026-12-03, 0 on 2026-12-02)
     { key: "blur", label: "Mist blur (half on phones)", min: 2, max: 120, step: 1, value: 4, unit: "px" },
-    { key: "bloom", label: "Light bloom", min: 0, max: 1, step: 0.05, value: 0.5 },
+    { key: "bloom", label: "Light bloom", min: 0, max: 1, step: 0.05, value: 0 }, // none, the user's (2026-12-09; was 0.5)
     { key: "patchiness", label: "Patchiness", min: 0, max: 1, step: 0.05, value: 0 },
-    { key: "drops", label: "Droplets", min: 0, max: 2.5, step: 0.05, value: 0.4, unit: "×" }, // the user's (2026-12-04; was 0.3)
-    { key: "dropSize", label: "Droplet size", min: 0.4, max: 2.5, step: 0.05, value: 0.8, unit: "×" }, // the user's (2026-12-04; was 0.75)
-    { key: "refraction", label: "Droplet refraction", min: 1, max: 6, step: 0.1, value: 4, unit: "×" }, // the user's (2026-12-04; was 2)
+    { key: "drops", label: "Droplets", min: 0, max: 2.5, step: 0.05, value: 0.1, unit: "×" }, // the user's (2026-12-09; 0.4 on 2026-12-04, 0.3 before)
+    { key: "dropSize", label: "Droplet size", min: 0.4, max: 2.5, step: 0.05, value: 1, unit: "×" }, // the user's (2026-12-09; 0.8 on 2026-12-04, 0.75 before)
+    { key: "refraction", label: "Droplet refraction", min: 1, max: 6, step: 0.1, value: 3, unit: "×" }, // the user's (2026-12-09; 4 on 2026-12-04, 2 before)
     // What the droplets show moves as the scene pushes in behind them (refraction.ts); off, it stands still as it was
     // painted. On, the user's (2026-12-04).
     { key: "liveDrops", label: "Droplets follow the zoom", min: 0, max: 1, step: 1, value: 1 },

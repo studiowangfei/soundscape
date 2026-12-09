@@ -16,41 +16,67 @@ import type { Param } from "./params";
 export const COVER_SWAP_STORE = "soundscape.coverSwap";
 const DEFAULT_SWAP = true;
 
-/** Swapped, as saved in this browser (on, if nothing's saved or it can't be read). */
-export function readCoverSwap(): boolean {
+/**
+ * TRIAL (2026-12-04), within the swap: on upright screens (phones, iPads held upright) the landing page's cover in the
+ * middle of the window, as wide as it, its edge bleed and its colours above and below (the user's: "try centering it as
+ * fit with edge bleed etc. at top and bottom"), not across the window's top (Tune → Covers, on by default). To drop it:
+ * this, readCoverMiddle and the "middle" layout (art.ts coverFrame, edgeBleed, zoomOrigin; stage-model.ts Kind).
+ */
+export const COVER_MIDDLE_STORE = "soundscape.coverMiddle";
+const DEFAULT_MIDDLE = true;
+
+const readSwitch = (key: string, fallback: boolean) => {
   try {
-    const v = localStorage.getItem(COVER_SWAP_STORE);
-    return v === null ? DEFAULT_SWAP : v === "1";
+    const v = localStorage.getItem(key);
+    return v === null ? fallback : v === "1";
   } catch {
-    return DEFAULT_SWAP;
+    return fallback;
   }
-}
+};
+
+/** Swapped, as saved in this browser (on, if nothing's saved or it can't be read). */
+export const readCoverSwap = (): boolean => readSwitch(COVER_SWAP_STORE, DEFAULT_SWAP);
+/** The landing page's cover in the middle on upright screens, as saved in this browser (on, likewise). */
+export const readCoverMiddle = (): boolean => readSwitch(COVER_MIDDLE_STORE, DEFAULT_MIDDLE);
 
 const listeners = new Set<() => void>();
 const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => void listeners.delete(l);
 };
-function setCoverSwap(on: boolean) {
+function setSwitch(key: string, on: boolean) {
   try {
-    localStorage.setItem(COVER_SWAP_STORE, on ? "1" : "0");
+    localStorage.setItem(key, on ? "1" : "0");
   } catch {
     // Blocked storage: for this page only.
   }
   for (const l of listeners) l();
 }
 
-/** The landing page's cover layout, swapped or as it was. */
-export const landingLayout = (swap: boolean): Layout => (swap ? "centred" : "fill");
+/** The landing page's cover layout: swapped, in the middle (upright screens too) or not; or as it was. */
+export const landingLayout = (swap: boolean, middle: boolean): Layout => (swap ? (middle ? "middle" : "centred") : "fill");
 
 const COVER_SWAP_PARAM: Param = { key: "coverSwap", label: "Landing centred, song pages full (off: as before)", min: 0, max: 1, step: 1, value: DEFAULT_SWAP ? 1 : 0 };
+const COVER_MIDDLE_PARAM: Param = { key: "coverMiddle", label: "Phones: landing cover in the middle (off: across the top)", min: 0, max: 1, step: 1, value: DEFAULT_MIDDLE ? 1 : 0, when: "coverSwap" };
 
-/** Whether the covers are swapped (the pages re-lay their backdrops as it's switched), and Tune's section for it. */
-export function useCoverSwap(): { swap: boolean; section: TuneSection } {
+/** Whether the covers are swapped and where the landing page's goes (the pages re-lay their backdrops as they're
+ * switched), and Tune's section for them. */
+export function useCoverSwap(): { swap: boolean; middle: boolean; section: TuneSection } {
   const swap = useSyncExternalStore(subscribe, readCoverSwap, () => DEFAULT_SWAP);
+  const middle = useSyncExternalStore(subscribe, readCoverMiddle, () => DEFAULT_MIDDLE);
   return {
     swap,
-    section: { title: "Covers", specs: [COVER_SWAP_PARAM], values: { coverSwap: swap ? 1 : 0 }, onParam: (_, v) => setCoverSwap(v === 1), onReset: () => setCoverSwap(DEFAULT_SWAP) },
+    middle,
+    section: {
+      title: "Covers",
+      specs: [COVER_SWAP_PARAM, COVER_MIDDLE_PARAM],
+      values: { coverSwap: swap ? 1 : 0, coverMiddle: middle ? 1 : 0 },
+      onParam: (k, v) => setSwitch(k === "coverMiddle" ? COVER_MIDDLE_STORE : COVER_SWAP_STORE, v === 1),
+      onReset: () => {
+        setSwitch(COVER_SWAP_STORE, DEFAULT_SWAP);
+        setSwitch(COVER_MIDDLE_STORE, DEFAULT_MIDDLE);
+      },
+    },
   };
 }
 
@@ -60,8 +86,10 @@ export type Sides = { l: boolean; r: boolean; t: boolean; b: boolean };
 /**
  * The landing page's cover edges (the user's, 2026-12-03: "too rigid ... make it feel more extending out and
  * continuous"): only the sides that face the open window melt into the blurred margin (wide windows: left and right, its
- * top and foot being the window's; upright screens: its foot, its sides being off screen), over this share of the
- * cover's side, eased in, so the picture seems to carry on out into the window. None for a cover filling the window.
+ * top and foot being the window's; upright screens: its foot, its sides being off screen, or its top and foot when it's
+ * in the middle), over this share of the cover's side, eased in, so the picture seems to carry on out into the window.
+ * None for a cover filling the window.
  */
 export const LANDING_SOFT = 0.33;
-export const landingSides = (f: { wide: boolean; fill: boolean }): Sides | null => (f.fill ? null : f.wide ? { l: true, r: true, t: false, b: false } : { l: false, r: false, t: false, b: true });
+export const landingSides = (f: { wide: boolean; fill: boolean; centred?: true }): Sides | null =>
+  f.fill ? null : f.wide ? { l: true, r: true, t: false, b: false } : { l: false, r: false, t: !!f.centred, b: true };

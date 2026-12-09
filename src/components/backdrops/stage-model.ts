@@ -191,9 +191,9 @@ export function needsMove(a: { side: number; ox: number; oy: number }, b: { side
 export type Edge = { x0: number; x1: number; x2: number; x3: number; y0: number; y1: number; y2: number; y3: number };
 
 /** Which way a page lays its cover out, for its edge fade: filling the window, beside the content, centred in a wide
- * window, or stacked above the content. */
-export type Kind = "fill" | "wide" | "centred" | "stacked";
-export const kindOf = (f: { wide: boolean; fill: boolean; centred?: true }): Kind => (f.fill ? "fill" : f.centred ? "centred" : f.wide ? "wide" : "stacked");
+ * window, in the middle of an upright one (art.ts coverFrame's "middle"), or stacked above the content. */
+export type Kind = "fill" | "wide" | "centred" | "middle" | "stacked";
+export const kindOf = (f: { wide: boolean; fill: boolean; centred?: true }): Kind => (f.fill ? "fill" : f.centred ? (f.wide ? "centred" : "middle") : f.wide ? "wide" : "stacked");
 
 /**
  * The edge fade a page's fog lays on its cover (variants.tsx fadeStops), for the moving cover: a picture of the cover
@@ -202,14 +202,16 @@ export const kindOf = (f: { wide: boolean; fill: boolean; centred?: true }): Kin
  * from the left, and from the cover's edge top, bottom and right (with no margin: 10% in, top and bottom, and a hard
  * right edge). Stacked: opaque over the whole cover, fading across the margin on every side (with no margin: hard
  * edges, but for the cover's last 10% at the bottom). Centred: as stacked (with no margin: its last 10% at the left and
- * right, hard top and bottom, the window's edges). Filling the window: no fade.
+ * right, hard top and bottom, the window's edges). Middle: as centred, turned (with no margin: its last 10% at the top
+ * and bottom, hard sides). Filling the window: no fade.
  */
 export function edgeStops(kind: Kind, m: number, M: number): Edge {
   if (kind === "fill") return { x0: 0, x1: 0, x2: 100, x3: 100, y0: 0, y1: 0, y2: 100, y3: 100 };
   const T = 1 + 2 * M;
   const at = (v: number) => (v / T) * 100;
   if (kind === "centred" && !(m > 0)) return { x0: at(M), x1: at(M + 0.1), x2: at(M + 0.9), x3: at(M + 1), y0: at(M), y1: at(M), y2: at(M + 1), y3: at(M + 1) };
-  if (kind === "centred") return { x0: at(M - m), x1: at(M), x2: at(M + 1), x3: at(M + 1 + m), y0: at(M - m), y1: at(M), y2: at(M + 1), y3: at(M + 1 + m) };
+  if (kind === "middle" && !(m > 0)) return { x0: at(M), x1: at(M), x2: at(M + 1), x3: at(M + 1), y0: at(M), y1: at(M + 0.1), y2: at(M + 0.9), y3: at(M + 1) };
+  if (kind === "centred" || kind === "middle") return { x0: at(M - m), x1: at(M), x2: at(M + 1), x3: at(M + 1 + m), y0: at(M - m), y1: at(M), y2: at(M + 1), y3: at(M + 1 + m) };
   if (kind === "stacked") return { x0: at(M - m), x1: at(M), x2: at(M + 1), x3: at(M + 1 + m), y0: at(M - m), y1: at(M), y2: at(M + 1 - (m > 0 ? 0 : 0.1)), y3: at(M + 1 + m) };
   const inner = m > 0 ? 0 : 0.1;
   return { x0: at(M - m), x1: at(M + 0.3), x2: at(M + 1), x3: at(M + 1 + m), y0: at(M - m), y1: at(M + inner), y2: at(M + 1 - inner), y3: at(M + 1 + m) };

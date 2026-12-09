@@ -7,8 +7,8 @@ import type { Box } from "../cards/morph";
 import { coverAt } from "../cover";
 import { wideNow } from "../env";
 import { landingFogDefaults } from "../landing/settings";
-import { coverFrame, edgeBleed, useArtwork, zoomAt, type Layout, type Song } from "./art";
-import { LANDING_SOFT, landingLayout, landingSides, readCoverSwap } from "./cover-swap-trial";
+import { coverFrame, edgeBleed, freeWhenGone, useArtwork, zoomAt, type Layout, type Song } from "./art";
+import { LANDING_SOFT, landingLayout, landingSides, readCoverMiddle, readCoverSwap } from "./cover-swap-trial";
 import { VARIANTS } from "./Backdrop";
 import { defaults, PARAMS } from "./params";
 import { brighter, paintSurround, paintTint, pictureTintColours, surroundSides, tintCanvas, tintGeometry, TINT_STEP } from "./side-tint";
@@ -48,6 +48,10 @@ export type StageActions = {
   afterShown: (key: string, fn: () => void) => () => void;
   /** Lets one of the big droplets on the scene `key`'s fog fall down the glass now (FogHandle.drip); false if none could. */
   drip: (key: string) => boolean;
+  /** Sends the splash down the scene `key`'s glass now (FogHandle.splash); false if it couldn't (one's water still on it). */
+  splash: (key: string) => boolean;
+  /** Whether a splash's water is on the scene `key`'s glass now (FogHandle.busy). */
+  splashing: (key: string) => boolean;
 };
 
 const Actions = createContext<StageActions | null>(null);
@@ -211,6 +215,11 @@ export function StageProvider({ children }: { children: ReactNode }) {
 
   const actions = useMemo<StageActions>(() => {
     let ids = 0;
+    // The fog of the scene `key`'s pane showing (not one on its way out).
+    const fogOf = (key: string) => {
+      const pane = [...stateRef.current.panes].reverse().find((p) => p.scene.key === key && p.phase !== "leaving");
+      return pane ? handles.current.get(pane.id)?.current : null;
+    };
     const setBoth = (m: Move | null) => {
       moveRef.current = m;
       setMove(m);
@@ -225,7 +234,7 @@ export function StageProvider({ children }: { children: ReactNode }) {
       const W = box.clientWidth;
       const H = box.clientHeight;
       const wide = wideNow();
-      const layout: Layout = target === "song" ? (scene ?? lastScene.current.song)?.layout ?? "beside" : landingLayout(readCoverSwap()); // cover swap trial (was "fill")
+      const layout: Layout = target === "song" ? (scene ?? lastScene.current.song)?.layout ?? "beside" : landingLayout(readCoverSwap(), readCoverMiddle()); // cover swap trial (was "fill")
       const tf = coverFrame(W, H, layout, wide);
       let from: Box;
       let src: string;
@@ -357,10 +366,9 @@ export function StageProvider({ children }: { children: ReactNode }) {
         if (resolve) requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
       },
       lastMode: () => lastMode.current,
-      drip: (key) => {
-        const pane = [...stateRef.current.panes].reverse().find((p) => p.scene.key === key && p.phase !== "leaving");
-        return !!pane && !!handles.current.get(pane.id)?.current?.drip();
-      },
+      drip: (key) => !!fogOf(key)?.drip(),
+      splash: (key) => !!fogOf(key)?.splash(),
+      splashing: (key) => !!fogOf(key)?.busy(),
       afterShown: (key, fn) => {
         const w = { key, fn };
         if (isShown(stateRef.current, key)) queueMicrotask(() => shownWaiters.current.has(w) && (shownWaiters.current.delete(w), fn()));
@@ -453,6 +461,16 @@ function Mover({ move, elRef, tintRef, onStart, onDone }: { move: Move; elRef: R
   const [nextIn, setNextIn] = useState(false);
   // The edge fade (globals.css .cover-edge-anim), as CSS variables.
   const fade = (e: Edge) => Object.fromEntries(Object.entries(e).map(([k, v]) => [`--${k}`, `${v.toFixed(3)}%`]));
+  // Its canvases (the cover, its glow, the side tint) let go once it's gone (Safari kept their pixels: art.ts freeWhenGone).
+  useEffect(() => {
+    const [el, t] = [elRef.current, tintRef.current];
+    return () => {
+      freeWhenGone(el);
+      freeWhenGone(t);
+    };
+    // Runs once: a new move is a new Mover.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useLayoutEffect(() => {
     const el = elRef.current;
     if (!el) return;

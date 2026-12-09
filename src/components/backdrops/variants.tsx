@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { beadBox, beadsCarry, toBeads, trailStrip, type BeadBox } from "./beads";
 import { drawBlurred } from "./canvas-blur";
-import { backdropSize, BG, softCut, centredDropScale, coverFrame, edgeBleed, fillDropScale, fitCanvas, freeCanvases, holdTransform, paneScale, pushInAnimation, rgb, sampleSquare, zoomAt, zoomOrigin, type Layout, type LoadedArt, type Song } from "./art";
+import { backdropSize, BG, softCut, centredDropScale, coverFrame, edgeBleed, fillDropScale, fitCanvas, freeCanvases, freeWhenGone, holdTransform, paneScale, pushInAnimation, rgb, sampleSquare, zoomAt, zoomOrigin, type Layout, type LoadedArt, type Song } from "./art";
 import { coarseNow, phoneNow, wideNow } from "../env";
 import { claim, giveBack, HOLD_MS, HOLD_SLOP, release, FOG_PLAYED } from "../gesture";
 import { haptic } from "../haptics";
@@ -11,7 +11,9 @@ import { landingDrift } from "../landing/drift-trial";
 import { LANDING_SOFT, landingSides, type Sides } from "./cover-swap-trial";
 import { touchIntent, type TouchPoint } from "../paging";
 import { dripAt, dripFront, dripProgress, dripSpot, dripStretch, newDrip, newFall, oneInThree, pathDrops, inRunsWay, segmentDistance, showsToRun, sweepRadii, TRAIL_SOFT, trailHalf, trailTop, wipedAway, type Drip } from "./drip";
-import { marksNear } from "./fading";
+import { marksNear, SHOWS_FROM } from "./fading";
+import { frontY, REDUCED_CLEAR_S, savedSplash, washRamp, washStrength, waterGone, frontShape, type SplashTune } from "./splash";
+import { createWaterSim, type WaterSim } from "./splash-sim";
 import { createFogRenderer } from "./fog-client";
 import { slicer } from "./slicer";
 import type { FogResult } from "./fog-job";
@@ -54,6 +56,10 @@ export type FogHandle = {
   /** Lets one of the biggest droplets showing fall off the bottom now (the landing page's 💧); false if none could. From
    * then on the glass keeps a few big droplets condensing back (see condense). */
   drip: () => boolean;
+  /** Sends the splash down the glass now (splash.ts); false if one's water is still on it or it's off in Tune. */
+  splash: () => boolean;
+  /** Whether a splash's water is on the glass now (💧 taps and shakes do nothing meanwhile). */
+  busy: () => boolean;
 };
 
 /** Droplets condensed on the glass since it was built (see condense): their layout index starts here. */
@@ -172,6 +178,23 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
   const grownN = useRef(0); // repaints of grownC
   const regrow = useRef(false);
   const startRunRef = useRef<(now: number, ask: boolean, at?: { x: number; y: number; reach: number }) => boolean>(() => false);
+  // The splash (splash.ts, splash-sim.ts): the wash it leaves on the glass (fog px: opaque where the water has passed,
+  // over `base`, how strongly an earlier wash still showed as this one began), how strongly the wash shows now (all of it
+  // until the front has left the bottom, then evenly down to nothing), and the splash going on: when it began, its front,
+  // its settings, its water (null once drained, or where there's no WebGL) and when its front left the bottom (0: not
+  // yet). A layer of its own, not the wipe mask: that fades back ever more slowly (a third still showing at Fog returns),
+  // unnoticed on a wipe, minutes of a half-washed cover after a splash.
+  const wash = useRef<HTMLCanvasElement | null>(null);
+  const washK = useRef(0);
+  const washN = useRef(0); // repaints of the wash
+  const splashing = useRef<{ t0: number; ph: number[]; tune: SplashTune; reduced: boolean; water: WaterSim | null; waterEnd: number; doneAt: number; base: number; clock: { wake: () => void; stop: () => void } | null } | null>(null);
+  const splashRef = useRef<() => boolean>(() => false);
+  const splashBusy = useCallback(() => {
+    const sp = splashing.current;
+    if (!sp) return false;
+    const t = (performance.now() - sp.t0) / 1000;
+    return sp.reduced ? t < REDUCED_CLEAR_S : !waterGone(t, sp.tune);
+  }, []);
   const dropNearRef = useRef<(x: number, y: number, reach: number) => boolean>(() => false);
   const dropLook = useRef({ film: 0.3 });
   // Running drops are painted exactly as their droplets were baked (dropPainter), hazed like the plain and thick fog.
@@ -220,7 +243,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
     const thickNow = thickLensSrc.current ? Math.round(thick.current * 50) / 50 : 0;
     const textNow = w && w.clear.width === c.width ? Math.round(clarity.current * textFog.current * 100) / 100 : 0;
     const rest = restDrops.current;
-    const made = [b, box, lensSrc.current, thickLensSrc.current, thickNow, w, textNow, swept.current, sweptN.current, rest, rest?.version, grownC.current, grownN.current, grown.current.length, mask.current, mask.current.version];
+    const made = [b, box, lensSrc.current, thickLensSrc.current, thickNow, w, textNow, swept.current, sweptN.current, rest, rest?.version, grownC.current, grownN.current, grown.current.length, mask.current, mask.current.version, washN.current, Math.round(washK.current * 200)];
     // The droplets showing a picture, painted again since (refraction.ts): just where they are.
     const atlas = lensAtlas.current;
     const lensRects = lensFresh.current && atlas ? lensBoxes(atlas.places) : [];
@@ -256,6 +279,11 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       if (grownC.current && grown.current.length) g.drawImage(grownC.current, 0, 0, box.w, box.h);
       g.globalCompositeOperation = "destination-out";
       mask.current.drawOn(g, pane[2], pane[3], pane[0], pane[1]);
+      if (wash.current && washK.current > 0) {
+        g.globalAlpha = washK.current;
+        g.drawImage(wash.current, ...pane);
+        g.globalAlpha = 1;
+      }
       // Nothing left on the wordmark's zone (its droplets came off whole as the pane was built: this takes any speck).
       const z = markZone.current;
       if (z) {
@@ -397,6 +425,11 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
     }
     ctx.globalCompositeOperation = "destination-out";
     mask.current.drawOn(ctx, c.width, c.height);
+    if (wash.current && washK.current > 0) {
+      ctx.globalAlpha = washK.current;
+      ctx.drawImage(wash.current, 0, 0, c.width, c.height);
+      ctx.globalAlpha = 1;
+    }
     ctx.globalCompositeOperation = "source-over";
     drawBeads(cut, running);
     // Running drops sit on the glass, over everything: each its droplet's own look, faded like the fog around it and
@@ -436,10 +469,16 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
         const out = blank(clear.width);
         const g = out.getContext("2d")!;
         g.drawImage(clear, 0, 0);
+        // As washed as the glass is after a splash (uniform once its front has passed; partway through it, as far as the
+        // front has got), so the cover doesn't jump to fogged as it leaves. The wipes stay the window's.
+        const sp = splashing.current;
+        const washed = sp ? washK.current * (sp.doneAt ? 1 : Math.min(1, (performance.now() - sp.t0) / 1000 / (sp.reduced ? REDUCED_CLEAR_S : sp.tune.secs))) : 0;
+        g.globalAlpha = 1 - washed;
         g.drawImage(mist, 0, 0, out.width, out.height);
+        g.globalAlpha = 1;
         const t = thickSrc.current ? thick.current : 0;
         if (t > 0 && thickSrc.current) {
-          g.globalAlpha = t;
+          g.globalAlpha = t * (1 - washed);
           g.drawImage(thickSrc.current, 0, 0, out.width, out.height);
           g.globalAlpha = 1;
         }
@@ -447,16 +486,19 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       },
       tint: () => tinted.current,
       drip: () => {
+        if (splashBusy()) return false;
         regrow.current = true;
         const started = startRunRef.current(performance.now(), true);
         wakeDrips.current();
         return started;
       },
+      splash: () => splashRef.current(),
+      busy: splashBusy,
     };
     return () => {
       handleRef.current = null;
     };
-  }, [handleRef, thickMaxNow]);
+  }, [handleRef, thickMaxNow, splashBusy]);
 
   const drawnAt = useRef(0);
   // Easing a slow change in (see composeSlow): the crossfade running, if one is; whether the next drawing is a slow one;
@@ -1132,6 +1174,11 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       clearness.current = carry(clearness.current);
       restDrops.current = carryBeads(restDrops.current);
       swept.current = carryCanvas(swept.current);
+      if (wash.current && wash.current.width !== size) {
+        wash.current = blank(size); // painted afresh for the new pane (the splash's clock repaints it, or fills it once done)
+        if (splashing.current?.doneAt || splashing.current?.reduced) wash.current.getContext("2d")!.fillRect(0, 0, size, size);
+        washN.current++;
+      }
       // Drops mid-run carry on over a new cover, but not into a new layout (a resize): they're in the old one's pixels.
       if (coverPx !== was.cover || pad !== was.pad) {
         drips.current = [];
@@ -1592,6 +1639,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
   }, [dropNear, showing]);
   const startRun = useCallback(
     (now: number, ask: boolean, at?: { x: number; y: number; reach: number }) => {
+      if (splashing.current && !splashing.current.doneAt) return false; // a splash's water on the glass
       const fogC = fogRef.current;
       const size = fogC?.width ?? 0;
       const { cover, pad, fade } = geom.current;
@@ -1649,6 +1697,8 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
    * glass has been cleared until the mist is back. Returns false if it found nowhere to grow one.
    */
   const condense = useCallback((now: number) => {
+    // Nowhere while a splash's wash still shows (the whole pane has been cleared: the mist isn't back yet).
+    if (splashing.current && (!splashing.current.doneAt || washK.current * 255 >= SHOWS_FROM)) return false;
     const size = fogRef.current?.width ?? 0;
     const { cover, pad, fade } = geom.current;
     const runners = allDrops.current.filter((d) => d.canRun).sort((a, b) => b.rd - a.rd);
@@ -1751,8 +1801,200 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
     return fadeLoop(() => [clearness.current, restDrops.current], p.dripFade / 3, composeSlow);
   }, [composeSlow, p.dripFade]);
 
+  // Its canvases let go once it's gone (Safari kept their pixels: art.ts freeWhenGone).
+  const root = useRef<HTMLDivElement>(null);
+
+  // The splash (splash.ts): the water comes down the whole window, simulated (splash-sim.ts), and shows the glass washed
+  // wherever it has been; once it has run off and its beads have dried, the glass takes the wash over from it (where the
+  // water went), and the fog, the droplets with it, those condensed since, drops running and those resting where runs
+  // stopped are gone there. The wash then fades evenly away over Fog returns after a splash, the fog and its droplets
+  // coming back with it. With reduced motion there's no water: the glass clears over 400 ms. Where there's no WebGL2
+  // the glass is washed in a front like the water's (splash.ts frontY), unseen.
+  useEffect(() => {
+    const LIP = 6; // CSS px behind the front's leading edge
+    const fill = () => {
+      const w = wash.current!;
+      const g = w.getContext("2d")!;
+      g.globalAlpha = 1;
+      g.fillRect(0, 0, w.width, w.height);
+      washN.current++;
+    };
+    // Whether fog px (fx, fy) lies above the front `t` s in, on a window H CSS px tall.
+    const aboveFront = (sp: NonNullable<typeof splashing.current>, t: number, H: number) => {
+      const { x: px, y: py, k } = onScreen.current;
+      return (fx: number, fy: number) => py + fy / k < frontY(px + fx / k, t, sp.ph, H, sp.tune) - LIP;
+    };
+    const paintWash = (sp: NonNullable<typeof splashing.current>, t: number, H: number) => {
+      const w = wash.current!;
+      const size = w.width;
+      const g = w.getContext("2d")!;
+      g.clearRect(0, 0, size, size);
+      if (sp.base > 0) {
+        g.globalAlpha = sp.base; // an earlier wash still showing this much stays where the water hasn't got to yet
+        g.fillRect(0, 0, size, size);
+        g.globalAlpha = 1;
+      }
+      const { x: px, y: py, k } = onScreen.current;
+      const step = Math.max(2, 3 * k);
+      g.beginPath();
+      g.moveTo(0, -1);
+      for (let fx = 0; ; fx += step) {
+        const x = Math.min(fx, size);
+        g.lineTo(x, (frontY(px + x / k, t, sp.ph, H, sp.tune) - LIP - py) * k);
+        if (x >= size) break;
+      }
+      g.lineTo(size, -1);
+      g.closePath();
+      g.fill();
+      washN.current++;
+    };
+    // Everything on the glass above the front goes with it.
+    const takeAbove = (sp: NonNullable<typeof splashing.current>, t: number, H: number, now: number) => {
+      const above = aboveFront(sp, t, H);
+      const size = fogRef.current?.width ?? 0;
+      for (const d of [...drips.current]) {
+        const s = dripProgress(d, now);
+        const o = dripAt(d, s);
+        if (above(o.x, o.y)) endDrip(d, s, false);
+      }
+      const kept = grown.current.filter((d) => !above(d.x * size, d.y * size));
+      if (kept.length !== grown.current.length) {
+        grown.current = kept;
+        paintGrown(now);
+      }
+    };
+    // The whole pane washed (or, from the simulated water, where it went: `mask`, one byte a cell of `cell` CSS px from
+    // the window's top left), and everything that was on the glass gone with it.
+    const washedAll = (sp: NonNullable<typeof splashing.current>, now: number, mask?: { data: Uint8Array; w: number; h: number; cell: number } | null) => {
+      if (!mask) fill();
+      else {
+        const m = blank(mask.w, mask.h);
+        const mg = m.getContext("2d")!;
+        const img = mg.createImageData(mask.w, mask.h);
+        for (let i = 0; i < mask.data.length; i++) img.data[i * 4 + 3] = mask.data[i];
+        mg.putImageData(img, 0, 0);
+        const w = wash.current!;
+        const g = w.getContext("2d")!;
+        g.clearRect(0, 0, w.width, w.height);
+        if (sp.base > 0) {
+          g.globalAlpha = sp.base;
+          g.fillRect(0, 0, w.width, w.height);
+          g.globalAlpha = 1;
+        }
+        const { x: px, y: py, k } = onScreen.current;
+        g.imageSmoothingEnabled = true;
+        g.drawImage(m, -px * k, -py * k, mask.w * mask.cell * k, mask.h * mask.cell * k);
+        washN.current++;
+      }
+      for (const d of [...drips.current]) endDrip(d, dripProgress(d, now), false);
+      if (grown.current.length) {
+        grown.current = [];
+        paintGrown(now);
+      }
+      restDrops.current?.clear();
+      rested.current = [];
+      sp.doneAt = now;
+      washK.current = 1;
+    };
+    splashRef.current = () => {
+      const tune = savedSplash();
+      const c = fogRef.current;
+      const host = root.current;
+      const scene = baseRef.current;
+      if (!tune.on || !built.current || !c || !host || !scene || splashBusy()) return false;
+      const was = splashing.current;
+      was?.clock?.stop();
+      was?.water?.dispose();
+      const size = c.width;
+      if (wash.current?.width !== size) wash.current = blank(size);
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const ph = frontShape((Math.random() * 2 ** 32) >>> 0);
+      const sp: NonNullable<typeof splashing.current> = { t0: performance.now(), ph, tune, reduced, water: null, waterEnd: 0, doneAt: 0, base: was ? washK.current : 0, clock: null };
+      splashing.current = sp;
+      if (!reduced)
+        sp.water = createWaterSim(host, scene, {
+          seed: (Math.random() * 1e6) | 0,
+          tune,
+          sceneBox: () => {
+            const [hb, sb] = [host.getBoundingClientRect(), scene.getBoundingClientRect()];
+            return { x: sb.left - hb.left, y: sb.top - hb.top, w: sb.width, h: sb.height };
+          },
+        });
+      if (reduced) {
+        fill();
+        washK.current = sp.base;
+      }
+      haptic("splash");
+      window.dispatchEvent(new Event(FOG_PLAYED));
+      sp.clock = ticker((now) => {
+        if (splashing.current !== sp) return "stop";
+        const t = (now - sp.t0) / 1000;
+        const H = host.clientHeight;
+        if (!sp.doneAt) {
+          if (sp.reduced) {
+            washK.current = Math.max(sp.base, washRamp(t));
+            washN.current++;
+            if (t >= REDUCED_CLEAR_S) washedAll(sp, now);
+          } else if (sp.water) {
+            // The simulated water shows the washed glass itself while it runs; once it's gone, the glass takes over
+            // where it went.
+            sp.water.advance(t);
+            if (t >= sp.water.duration) {
+              washedAll(sp, now, sp.water.wetMask());
+              // It stays, its last frame (the washed glass) on show, until the fog has been drawn washed, at a frame to
+              // come: gone at once, the fog under it showed unwashed for a frame or two (the user, 2026-12-08: "there's
+              // a flash after the water down").
+              sp.waterEnd = performance.now();
+            } else sp.water.draw();
+          } else if (t >= tune.secs) washedAll(sp, now);
+          else {
+            washK.current = 1;
+            // A frame ahead: the fog is drawn at the next frame, the water now.
+            paintWash(sp, t + 1 / 60, H);
+            takeAbove(sp, t, H, now);
+          }
+          compose();
+        } else {
+          if (sp.water && drawnAt.current > sp.waterEnd) {
+            sp.water.dispose();
+            sp.water = null;
+          }
+          const k = washStrength((now - sp.doneAt) / 1000, tune.back);
+          if (k !== washK.current) {
+            washK.current = k;
+            composeSlow();
+          }
+        }
+        if (sp.doneAt && washK.current <= 0) {
+          splashing.current = null;
+          if (wash.current) wash.current.width = wash.current.height = 0;
+          wash.current = null;
+          washN.current++;
+          compose();
+          return "stop";
+        }
+        return sp.water || !sp.doneAt ? "frame" : Math.max(16, tune.back * 5); // the fade: a redraw every 0.5% at most
+      });
+      return true;
+    };
+  }, [compose, composeSlow, endDrip, paintGrown, splashBusy]);
+  // A splash going on stops with the pane, its water let go of.
+  useEffect(
+    () => () => {
+      const sp = splashing.current;
+      sp?.clock?.stop();
+      sp?.water?.dispose();
+      splashing.current = null;
+    },
+    [],
+  );
+  useEffect(() => {
+    const el = root.current;
+    return () => freeWhenGone(el);
+  }, []);
+
   return (
-    <div className="absolute inset-0 overflow-hidden">
+    <div ref={root} className="absolute inset-0 overflow-hidden">
       {/* The scene behind the pane pushes in and out, the mist seen through the glass with it (the zoom loop drives both;
           the class only gives the origin); the glass itself (droplets, wipes, trails) stays put. */}
       <canvas ref={baseRef} data-stage-scene className={`animate-subtle-zoom h-full w-full ${layout === "centred" ? "zoom-centred" : ""}`} style={{ transformOrigin: zoomOrigin(layout), animation: "none" }} />
@@ -2476,13 +2718,15 @@ type Fade = { h: [number, number][] | null; v: [number, number][] | null };
  * Where a layer of `size` px fades out at its edges: alpha stops across (h) and down (v), at fractions of `size`. A
  * full-screen (`fill`) layer doesn't fade. A cover `centred` in a wide window (Tune → Song page → Cover) is shown
  * whole, fading out only across its bleed, on every side; with none, over its last 10% at the left and right (its top
- * and bottom are the window's). stage-model.ts edgeStops lays the same fade on the moving cover.
+ * and bottom are the window's), or at the top and bottom in the middle of an upright one (art.ts coverFrame's "middle":
+ * its sides are the window's). stage-model.ts edgeStops lays the same fade on the moving cover.
  */
 function fadeStops(wide: boolean, size: number, pad = 0, fill = false, centred = false): Fade {
   if (fill) return { h: null, v: null };
   const side = size - 2 * pad;
   const at = (px: number) => px / size; // canvas px → gradient offset
   const out: [number, number][] = pad ? [[0, 0], [at(pad), 1], [at(pad + side), 1], [1, 0]] : [];
+  if (centred && !wide) return { h: pad ? out : null, v: pad ? out : [[0, 0], [0.1, 1], [0.9, 1], [1, 0]] };
   if (centred) return { h: pad ? out : [[0, 0], [0.1, 1], [0.9, 1], [1, 0]], v: pad ? out : null };
   if (wide) return { h: pad ? [[0, 0], [at(pad + side * 0.3), 1], [at(pad + side), 1], [1, 0]] : [[0, 0], [0.3, 1]], v: pad ? out : [[0, 0], [0.1, 1], [0.9, 1], [1, 0]] };
   return { h: pad ? out : null, v: pad ? out : [[0, 1], [0.9, 1], [1, 0]] };

@@ -39,9 +39,10 @@ export function useArtwork(src: string, kind: "album" | "artist"): LoadedArt | n
  * "beside": the song pages' cover next to the content (wide layout), or across the top of the window (stacked layout);
  * "centred": a song page's cover in the middle of a wide window, as tall as it (Tune → Song page → Cover, the user's
  * trial of 2026-12-02), stacked as "beside" on upright screens; "fill": the cover fills the whole window (the landing
- * page).
+ * page); "middle": the landing page's cover in the middle of the window (cover swap trial), as "centred" on wide windows
+ * and on upright ones as wide as the window, halfway down (the user's trial of 2026-12-04).
  */
-export type Layout = "beside" | "centred" | "fill";
+export type Layout = "beside" | "centred" | "fill" | "middle";
 
 /** The stacked layout's cover covers the window's top 70% (globals.css .cover-box and .animate-subtle-zoom mirror it). */
 export const STACK = 0.7;
@@ -53,7 +54,9 @@ export const STACK = 0.7;
  * wide layout a square as big as the window's shorter side (its height: top to foot, under the title, the user's of
  * 2026-12-02 after trying it 150 px down), in the middle of it, its edge bleed fading out to the left and right
  * (`centred`, which only this frame has); stacked as beside on portrait screens, where the cover is centred across the
- * window already. Fill: a square as big as the window's longer side,
+ * window already. Middle: as centred, on upright screens too, where it's as wide as the window, halfway down it, its edge
+ * bleed fading out above and below (the landing page on phones, the user's of 2026-12-04: "centering it as fit with edge
+ * bleed etc. at top and bottom"). Fill: a square as big as the window's longer side,
  * centred, so the window crops it. `wide`: the browser's own answer (wideNow()), which is exactly what CSS lays out by;
  * from the size when not given.
  */
@@ -62,7 +65,7 @@ export function coverFrame(W: number, H: number, layout: Layout = "beside", wide
     const side = Math.max(W, H);
     return { wide, fill: true, side, ox: Math.round((W - side) / 2), oy: Math.round((H - side) / 2) };
   }
-  if (layout === "centred" && wide) {
+  if ((layout === "centred" && wide) || layout === "middle") {
     const side = Math.round(Math.min(W, H));
     return { wide, fill: false, centred: true, side, ox: Math.round((W - side) / 2), oy: Math.round((H - side) / 2) };
   }
@@ -78,11 +81,13 @@ export function coverFrame(W: number, H: number, layout: Layout = "beside", wide
 /**
  * How far (CSS px) a song page's fogged pane runs past its cover, fading out (the tuned Edge bleed): none on the
  * full-screen pane; on the stacked layout no further than 60% of the way down the window's part below the cover (its
- * top and sides are off screen), so the cover only spills a little way into it.
+ * top and sides are off screen), so the cover only spills a little way into it; above and below a cover in the middle of
+ * an upright window (`centred`), no further than the window's edges.
  */
-export function edgeBleed(f: { wide: boolean; fill: boolean; side: number; oy: number }, H: number, bleed: number) {
+export function edgeBleed(f: { wide: boolean; fill: boolean; centred?: true; side: number; oy: number }, H: number, bleed: number) {
   if (f.fill) return 0;
   if (f.wide) return bleed;
+  if (f.centred) return Math.round(Math.min(bleed, Math.max(0, f.oy)));
   return Math.round(Math.min(bleed, Math.max(0, H - f.oy - f.side) * 0.6));
 }
 
@@ -137,6 +142,24 @@ export function freeCanvases(...cs: (HTMLCanvasElement | null | undefined)[]) {
 }
 const doomed = new Set<HTMLCanvasElement>();
 let sweep: Promise<void> | null = null;
+
+/** How long after a component goes its canvases are emptied (freeWhenGone), ms. */
+export const GONE_MS = 500;
+
+/**
+ * Lets go of the canvases a component had on the page (`root` and those in it) once it's gone: call it as it unmounts.
+ * Safari keeps a canvas's pixels after it's taken off the page, though nothing holds it any more and garbage collection
+ * has run: the fog's and the moving cover's, some 90 MB a round trip from the landing to a song page and back, until
+ * the phone reloaded the page (the user's, 2026-12-05; Chrome frees them). Emptied GONE_MS later, those still off the
+ * page (React's development double mount puts them straight back). `later`: the wait (tests).
+ */
+export function freeWhenGone(root: Element | null, later: (f: () => void, ms: number) => void = (f, ms) => void setTimeout(f, ms)) {
+  if (!root) return;
+  const cs = [...(root.tagName === "CANVAS" ? [root] : []), ...root.querySelectorAll("canvas")] as HTMLCanvasElement[];
+  later(() => {
+    for (const c of cs) if (!c.isConnected) c.width = c.height = 0;
+  }, GONE_MS);
+}
 
 /** Centre-crops to a square and area-averages down to n×n (halving in steps, so no aliasing). Returns RGBA. */
 export function sampleSquare(img: HTMLImageElement, n: number): Uint8ClampedArray {
@@ -247,9 +270,10 @@ export function holdTransform(style: { transform: string; transformOrigin: strin
   return { transform: style.transform, transformOrigin: style.transformOrigin };
 }
 
-/** Where the scene pushes in towards: the centre on the full-screen pane; song pages keep the style's own origin. */
+/** Where the scene pushes in towards: the centre on the full-screen pane and round a cover in the middle of the window;
+ * song pages keep the style's own origin. */
 export function zoomOrigin(layout: Layout): string | undefined {
-  return layout === "fill" ? "50% 50%" : undefined;
+  return layout === "fill" || layout === "middle" ? "50% 50%" : undefined;
 }
 
 /**
