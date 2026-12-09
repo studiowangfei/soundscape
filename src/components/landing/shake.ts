@@ -6,17 +6,22 @@
  * pushes (it twists as it shakes). `jolts` of them within `windowMs` make a shake. Walking, tilting or putting the phone
  * down stay well under it (one bump is two jolts, its start and its stop). The harder the shake, the more drops:
  * `minDrops`, one more for each `perDrop` m/s² its hardest push went past `jolt`, at most `maxDrops`. Then it rests
- * `cooldownMs`, so a long shake doesn't flood the glass.
+ * `cooldownMs`, so a long shake doesn't flood the glass. A shake whose hardest push reaches `splashAt` m/s² (Tune → Splash →
+ * Shake for a splash, 36 by default: where drops reach the most) sends the splash instead of its drops (backdrops/splash.ts).
  */
 export const SHAKE = { jolt: 12, reverse: -0.3, jolts: 4, windowMs: 1000, cooldownMs: 2500, minDrops: 4, perDrop: 4, maxDrops: 10 } as const;
 
 type Vec = [number, number, number];
 export type ShakeState = { jolts: number[]; dir: Vec | null; peak: number; quietUntil: number };
 
-/** One motion reading: acceleration `a` (x, y, z, m/s², gravity left out) at `now` ms. Returns the new state and how many drops to let fall (0: none). */
-export function shakeTick(state: ShakeState | null, { now, a }: { now: number; a: Vec }): { state: ShakeState; drops: number } {
+/**
+ * One motion reading: acceleration `a` (x, y, z, m/s², gravity left out) at `now` ms. Returns the new state, how many
+ * drops to let fall (0: none) and whether the shake was hard enough for the splash instead (`splashAt` m/s²; none if
+ * left out).
+ */
+export function shakeTick(state: ShakeState | null, { now, a }: { now: number; a: Vec }, splashAt = Infinity): { state: ShakeState; drops: number; splash: boolean } {
   const s = state ?? { jolts: [], dir: null, peak: 0, quietUntil: 0 };
-  if (now < s.quietUntil) return { state: s, drops: 0 };
+  if (now < s.quietUntil) return { state: s, drops: 0, splash: false };
   let jolts = s.jolts.filter((t) => now - t <= SHAKE.windowMs);
   let { dir, peak } = s;
   if (!jolts.length) [dir, peak] = [null, 0];
@@ -29,9 +34,11 @@ export function shakeTick(state: ShakeState | null, { now, a }: { now: number; a
     }
     peak = Math.max(peak, size);
   }
-  if (jolts.length < SHAKE.jolts) return { state: { jolts, dir, peak, quietUntil: s.quietUntil }, drops: 0 };
+  if (jolts.length < SHAKE.jolts) return { state: { jolts, dir, peak, quietUntil: s.quietUntil }, drops: 0, splash: false };
+  const rest = { jolts: [], dir: null, peak: 0, quietUntil: now + SHAKE.cooldownMs };
+  if (peak >= splashAt) return { state: rest, drops: 0, splash: true };
   const drops = Math.min(SHAKE.maxDrops, SHAKE.minDrops + Math.floor((peak - SHAKE.jolt) / SHAKE.perDrop));
-  return { state: { jolts: [], dir: null, peak: 0, quietUntil: now + SHAKE.cooldownMs }, drops };
+  return { state: rest, drops, splash: false };
 }
 
 /** Told when an iPhone has just been allowed the motion sensor (ShakeDrops listens afresh). */

@@ -19,6 +19,8 @@ import { AutoRotate } from "./AutoRotate";
 import { FOG_PLAYED } from "../gesture";
 import { askMotion } from "./shake";
 import { ShakeDrops } from "./ShakeDrops";
+import { burstTick, savedSplash, type Burst } from "../backdrops/splash";
+import { useSplashTune } from "../useSplashTune";
 import { BackgroundMusic } from "./BackgroundMusic";
 import { useSoundtrackActions } from "../player/Soundtrack";
 import { Wordmark } from "./Wordmark";
@@ -75,6 +77,19 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
   // Where an opened song's title goes on its page, laid out unseen (SongTitle.tsx), so it flies there at once (open).
   const songTop = useSongTop().top;
   const titleFlight = useTitleFlightTune();
+  const splashTune = useSplashTune();
+  // 💧 taps so far in a burst: enough of them quickly send the splash instead of a drop (backdrops/splash.ts).
+  const burst = useRef<Burst | null>(null);
+  const dropTap = (at: number) => {
+    askMotion();
+    window.dispatchEvent(new Event(FOG_PLAYED));
+    if (stage.splashing("landing")) return; // its water on the glass: nothing, not counted
+    const tune = savedSplash();
+    const r = burstTick(burst.current, at, tune);
+    burst.current = r.state;
+    if (r.splash && tune.on && stage.splash("landing")) return;
+    stage.drip("landing");
+  };
   const coverSwap = useCoverSwap(); // cover swap trial: Tune → Covers
   const probeRef = useProbeRef();
   const probeArtistRef = useProbeArtistRef();
@@ -172,7 +187,7 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
   const song: Song | null = shownSong && { title: shownSong.title, artist: shownSong.artist, cover: `/covers/${shownSong.cover.file}`, coverKind: shownSong.cover.kind };
   // The backdrop is the site's one window (backdrops/Stage.tsx): the landing's pane on it, one for the whole visit, its
   // cover changing in place as the wheel rests.
-  useStageScene(shown && song ? landingScene(song, tune.settings.fog, (arrived ?? rest) !== shown.i, coverSwap.swap) : null); // cover swap trial: coverSwap
+  useStageScene(shown && song ? landingScene(song, tune.settings.fog, (arrived ?? rest) !== shown.i, coverSwap.swap, coverSwap.middle) : null); // cover swap trial: coverSwap
   // Drift trial (landing/drift-trial.ts): which way the cover drifts as it changes, the way the wheel went.
   const coverDrift = useTurnTune({ store: "soundscape.landing.drift", title: "Cover change", spec: COVER_CHANGE_DRIFT });
   const lastShown = useRef<number | null>(null);
@@ -310,14 +325,15 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
           </div>
 
           {/* The emoji, placed for desktops and phones (icon.tsx LANDING_*). A drop: one of the big droplets on the glass
-              falls, clearing a trail (backdrops/variants.tsx, FogHandle.drip); on an iPhone its first tap also asks for
-              the motion sensor, so shaking the phone lets drops fall too (ShakeDrops); like wiping, it holds the wheel still a
-              while (AutoRotate). A random song. */}
-          <EmojiButton emoji="💧" box={start !== null ? box : null} pop onClick={() => (askMotion(), window.dispatchEvent(new Event(FOG_PLAYED)), stage.drip("landing"))} aria-label="Make it drop" title="Make it drop" className={`${LANDING_DROP} page-faded`} />
+              falls, clearing a trail (backdrops/variants.tsx, FogHandle.drip), and a quick burst of taps sends the splash
+              down the glass instead (dropTap); on an iPhone its first tap also asks for the motion sensor, so shaking the
+              phone lets drops fall too (ShakeDrops); like wiping, it holds the wheel still a while (AutoRotate). A random
+              song. */}
+          <EmojiButton emoji="💧" box={start !== null ? box : null} pop onClick={(e) => dropTap(e.timeStamp)} aria-label="Make it drop" title="Make it drop" className={`${LANDING_DROP} page-faded`} />
           <EmojiButton emoji="🎲" box={start !== null ? box : null} pop onClick={() => (onUser(), wheelRef.current?.roll())} aria-label="It sounds lucky" title="It sounds lucky" className={`${LANDING_DICE} page-faded`} />
           <BackgroundMusic src={music === null ? undefined : songs[music].preview} box={box} />
           <Wordmark />
-          <ShakeDrops ready={start !== null && !leaving} onDrop={() => stage.drip("landing")} />
+          <ShakeDrops ready={start !== null && !leaving} onDrop={() => stage.drip("landing")} onSplash={() => stage.splash("landing")} busy={() => stage.splashing("landing")} />
           <AutoRotate wheel={wheelRef} ready={start !== null && !leaving} song={rest} preview={songs[rest].preview} userAt={userAt} />
         </div>
       </Entrance>
@@ -336,6 +352,7 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
             coverDrift.section, // drift trial
             titleFlight.section, // the title flying to the song page and back, or fading in
             coverSwap.section, // cover swap trial
+            splashTune.section,
           ]}
           onReset={tune.reset}
         />

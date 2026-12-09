@@ -21,7 +21,7 @@ export type LandingSettings = { fog: Params; wheel: Params; bar: Params };
  * bloom 0.5, brush 98, thicken 120, brightness 0.6, tint 0.7, tint far 0.1; on 2026-12-04, the user's, the song pages'
  * mist blur, bloom, droplets, refraction and brightness, runs every 30 s, the tint fading less, and the first run kept at
  * 10 s as the song pages' went to 5: was blur 8, bloom 0.8, refraction 3, every 60 s, brightness 0.7, tint far 0.35). */
-const LANDING_FOG: Params = { thicken: 90, thickMax: 0.7, dripFirst: 10, dripEvery: 30, dripFade: 90, edgeSoft: 0, tint: 0.35, tintFar: 0.5, zoom: 20, zoomSecs: 15 };
+const LANDING_FOG: Params = { blur: 12, brush: 70, drops: 0.4, dropSize: 0.8, refraction: 4, thicken: 90, thickMax: 0.7, dripFirst: 10, dripEvery: 30, dripFade: 90, edgeSoft: 0, tint: 0.35, tintFar: 0.5, zoom: 20, zoomSecs: 15 };
 
 /** No finger-written title on this page (the titles are on the wheel); its own Fog defaults. */
 export const LANDING_FOG_SPECS: Param[] = PARAMS.fog
@@ -32,8 +32,8 @@ export const LANDING_FOG_SPECS: Param[] = PARAMS.fog
  * The landing page's scene on the backdrop stage, its one window with `song`'s cover behind: Landing shows it, and a song
  * page asks for it ahead as it closes. `hold`: keep the cover that's up (the wheel is passing other songs).
  */
-export function landingScene(song: Song, fog: Params, hold = false, swap = false): Scene {
-  return { mode: "landing", key: "landing", song, variant: "fog", params: { ...fog, text: 0 }, layout: landingLayout(swap), seed: WINDOW_SEED, hold }; // cover swap trial (was "fill")
+export function landingScene(song: Song, fog: Params, hold = false, swap = false, middle = false): Scene {
+  return { mode: "landing", key: "landing", song, variant: "fog", params: { ...fog, text: 0 }, layout: landingLayout(swap, middle), seed: WINDOW_SEED, hold }; // cover swap trial (was "fill")
 }
 
 /** The landing page's Fog settings before any tuning. */
