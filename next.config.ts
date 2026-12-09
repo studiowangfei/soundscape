@@ -21,6 +21,8 @@ const nextConfig: NextConfig = {
     return [
       ...["covers", "posters", "icons"].map((dir) => ({ source: `/${dir}/:file*`, headers: [{ key: "Cache-Control", value: "public, max-age=86400" }] })),
       { source: "/fonts/:dir/:file([0-9a-f]{12}\\.woff2)", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+      // The share pictures (src/content/share-images.ts) are named after their cover and recipe, so they're kept for good.
+      { source: "/share/:file([a-z0-9-]+-(?:wide|square)\\.[0-9a-f]{12}\\.jpg)", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       // The iPhone app's content (src/content/app-export.ts): the index for a minute, so a new song shows in the app soon
       // after a deploy; each song's file for good (its name changes with its contents).
       { source: "/app/v1/index.json", headers: [{ key: "Cache-Control", value: "public, max-age=60" }] },
