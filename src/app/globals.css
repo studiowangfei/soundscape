@@ -253,6 +253,17 @@ html { overscroll-behavior-x: none; }
 @media (prefers-reduced-motion: reduce) {
   :active > .glass-disc, .group:active .glass-disc { scale: 1; }
 }
+/* The few song pages too bright for white icons (icon-grey.ts): their top buttons' glyphs (and the outline icons' rings)
+   in grey (--icon-grey, Tune → Icons), in the layouts listed: wide is globals' `wide` (landscape, 640 px and up), narrow
+   everything else. */
+[data-icons="all"] { color: rgb(var(--icon-grey)); }
+@media (orientation: landscape) and (min-width: 640px) {
+  [data-icons="wide"] { color: rgb(var(--icon-grey)); }
+}
+@media (orientation: portrait), (max-width: 639.98px) {
+  [data-icons="narrow"] { color: rgb(var(--icon-grey)); }
+}
+
 /* The title's capsule between the search bar's circles (SearchBar.tsx SearchBarGlass, GlassIcon.tsx BarPane): lit as the
    circles are under the pointer, while a mouse is over its shape (data-hover: it lies under the wheel's titles, which take
    the pointer). Its transitions are in its style, with its fade. */

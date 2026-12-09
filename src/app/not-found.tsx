@@ -1,9 +1,15 @@
 import Link from "next/link";
 import { SiteHeader } from "@/components/SiteHeader";
+import { missingCardScript } from "@/components/share/share";
+import { loadEntries } from "@/content/load";
 
-export default function NotFound() {
+export default async function NotFound() {
+  const slugs = (await loadEntries()).map((e) => e.slug);
   return (
     <main className="mx-auto flex w-full max-w-xl flex-1 flex-col px-5 pt-10 pb-28">
+      {/* A card's address whose card is gone (replaced, or a visitor's comment taken down) goes on to its song's page,
+          before this page shows (components/share/share.ts missingCardTarget). */}
+      <script dangerouslySetInnerHTML={{ __html: missingCardScript(slugs) }} />
       <div className="mb-10">
         <SiteHeader />
       </div>

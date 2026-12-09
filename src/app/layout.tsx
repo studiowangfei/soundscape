@@ -10,6 +10,8 @@ import { StageProvider } from "@/components/backdrops/Stage";
 import { TitleFlightLayer } from "@/components/TitleFlight";
 import "./globals.css";
 import { legacyStorageBoot } from "@/components/legacy-storage";
+import { SITE_DESCRIPTION } from "@/content/share-meta";
+import { SITE_ORIGIN } from "@/content/site";
 
 // The design's serif (song titles, card headlines, quotes), and the default in Tune → Text.
 const libreBaskerville = Libre_Baskerville({
@@ -18,9 +20,11 @@ const libreBaskerville = Libre_Baskerville({
   style: ["normal", "italic"],
 });
 
+// metadataBase: link previews' addresses are absolute, on the live site (content/site.ts).
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_ORIGIN),
   title: "Soundscape",
-  description: "Discover something meaningful through the song that's playing.",
+  description: SITE_DESCRIPTION,
 };
 
 // Edge to edge on notched phones (the backdrop runs under the notch and home indicator; controls keep clear of them
