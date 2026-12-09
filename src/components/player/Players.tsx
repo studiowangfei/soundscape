@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import type { Neighbours, SongLink } from "@/content/neighbours";
 import { GlassEdge, useGlass, useGlassSettings } from "../glass/Glass";
 import { glassLook, PLAYER_HEIGHT, PLAYER_INSET } from "../glass/settings";
@@ -9,7 +9,7 @@ import { ListenOn } from "./ListenOn";
 import { PlayerCover } from "./PlayerCover";
 import type { StreamLinks } from "./stream-links";
 import { useSoundtrack } from "./Soundtrack";
-import { clock } from "./youtube";
+import { announcePlay, clock, loadYouTube, onOtherPlay, youtubeVideoId, type YTPlayer } from "./youtube";
 
 /**
  * The song's official 30-second preview (iTunes, streamed from the store), on a loop, in a 499×68 glass bar: the
@@ -17,9 +17,10 @@ import { clock } from "./youtube";
  * on Spotify, Apple Music and YouTube Music. Every control shows a light circle on hover. The cover links to the song on
  * Apple Music (Apple asks previews to credit the store); on a turn to another song it changes with the backdrop,
  * drifting `coverDrift` px as it does (PlayerCover). Previous and next go to the songs either side of this one, in the
- * landing wheel's order. Without a preview the bar stays, its play button disabled. It plays through the site's
- * soundtrack (Soundtrack.tsx), so music on from the landing page plays on here without a break, and on into the
- * previous or next song.
+ * landing wheel's order. It plays through the site's soundtrack (Soundtrack.tsx), so music on from the landing page
+ * plays on here without a break, and on into the previous or next song. A song with no preview (on neither Apple
+ * Music nor Spotify, say) but a YouTube video (`youtubeUrl`) plays that instead, its picture out of sight in the bar
+ * (useYouTubeFallback below); with neither, the bar stays, its play button disabled.
  *
  * `row` (Tune → Song page → Player): in one row instead, as the Figma has it (625:9187; the user's, 2026-12-02), where
  * there's room for it (640px wide and up; phones keep the bar): 608×52 (the Figma's was 48 tall), its ends round, the
@@ -29,7 +30,7 @@ import { clock } from "./youtube";
  * (the user's, 2026-12-02); all of it centred on the bar's middle (the Figma had the controls and the position bar 2px
  * lower, as in the bar; the user saw them sit low).
  */
-export function PreviewBar({ cover, coverDrift, preview, nav, links, onSkip, row: rowAsked = false }: { cover: string; coverDrift: number; preview?: { url: string; link: string }; nav?: Neighbours | null; links?: StreamLinks; onSkip?: (href: string, to: SongLink, dir: 1 | -1) => void; row?: boolean }) {
+export function PreviewBar({ cover, coverDrift, preview, youtubeUrl, nav, links, onSkip, row: rowAsked = false }: { cover: string; coverDrift: number; preview?: { url: string; link: string }; youtubeUrl?: string | null; nav?: Neighbours | null; links?: StreamLinks; onSkip?: (href: string, to: SongLink, dir: 1 | -1) => void; row?: boolean }) {
   const track = useSoundtrack();
   const roomy = useSyncExternalStore(onRoomChange, hasRoom, () => false);
   const row = rowAsked && roomy;
@@ -46,6 +47,17 @@ export function PreviewBar({ cover, coverDrift, preview, nav, links, onSkip, row
   const { follow } = track;
   useEffect(() => follow(preview?.url ?? null), [preview?.url, follow]);
   const mine = !!preview && track.src === preview.url;
+  // No preview: the song's YouTube video stands in for it (null when there's a preview, or no video either).
+  const videoId = !preview && youtubeUrl ? youtubeVideoId(youtubeUrl) : null;
+  const fallbackHost = useRef<HTMLDivElement>(null);
+  const fallback = useYouTubeFallback(videoId, fallbackHost);
+  // The button is the soundtrack's switch too, as it is for a preview: playing switches the music on (so a preview
+  // song turned to next plays on), pausing switches it off. The soundtrack itself has nothing to play here (its
+  // followed song has no preview), so toggling it only moves the switch.
+  const toggleFallback = () => {
+    if (fallback.playing ? track.on : !track.on) track.toggle();
+    fallback.toggle();
+  };
 
   // The cover's corners follow the bar's: its radius is the bar's less the inset, so the gap stays even round the bend
   // (in one row, the Figma's 6).
@@ -58,6 +70,8 @@ export function PreviewBar({ cover, coverDrift, preview, nav, links, onSkip, row
       className={`glass relative flex w-full items-center overflow-hidden ${row ? "max-w-[608px] gap-4 pr-3" : "max-w-[499px] justify-between gap-2 pr-4 min-[400px]:gap-4"}`}
     >
       {filter}
+      {/* The fallback video's player, out of sight in the bar (200×200, as YouTube asks; the bar clips it). */}
+      {videoId && <div ref={fallbackHost} aria-hidden className="pointer-events-none absolute top-0 left-0 size-[200px] opacity-0 [&>iframe]:size-full" />}
       {preview ? (
         <a href={preview.link} target="_blank" rel="noopener noreferrer" title="Open in Apple Music" className="relative shrink-0">
           {art}
@@ -71,12 +85,22 @@ export function PreviewBar({ cover, coverDrift, preview, nav, links, onSkip, row
       <div className={`relative flex min-w-0 items-center ${row ? "h-full flex-1 gap-6" : "mt-[4px] h-[44px] w-[240px] flex-col justify-between"}`}>
         <div className={`flex h-5 items-center ${row ? "shrink-0 gap-4" : "gap-3 min-[400px]:gap-6"}`}>
           {nav && <SkipLink to={nav.prev} next={false} onSkip={onSkip} />}
-          <PlayButton playing={track.on && mine} onClick={track.toggle} disabled={!preview} />
+          <PlayButton playing={preview ? track.on && mine : fallback.playing} onClick={preview ? track.toggle : toggleFallback} disabled={!preview && (!videoId || fallback.state === "blocked")} />
           {nav && <SkipLink to={nav.next} next onSkip={onSkip} />}
         </div>
         <div className={`flex h-3 min-w-0 items-center ${row ? "flex-1" : "w-full justify-center"}`}>
           {preview ? (
             <Scrubber value={mine ? track.time : 0} max={mine ? track.duration : 30} onSeek={track.seek} knobOnDrag />
+          ) : videoId && fallback.state !== "blocked" ? (
+            <Scrubber value={fallback.time} max={fallback.duration} disabled={fallback.state !== "ready"} onSeek={fallback.seek} knobOnDrag />
+          ) : videoId ? (
+            // The video's owner blocks playback on other sites (CardVideo says the same): link out instead.
+            <p className="truncate text-[12px] text-white/55">
+              Plays on YouTube only ·{" "}
+              <a href={youtubeUrl ?? undefined} target="_blank" rel="noopener noreferrer" className="text-white/80 underline decoration-white/30 underline-offset-4 transition-colors hover:text-white">
+                Watch on YouTube
+              </a>
+            </p>
           ) : (
             <p className="truncate text-[12px] text-white/55">No preview available</p>
           )}
@@ -88,6 +112,120 @@ export function PreviewBar({ cover, coverDrift, preview, nav, links, onSkip, row
       <GlassEdge look={look} />
     </div>
   );
+}
+
+/**
+ * A song with no preview, played from its YouTube video instead: the player sits out of sight in the bar (the host
+ * PreviewBar renders for it) and only its sound is wanted, so the bar's own button and position bar drive it. It
+ * starts only from that button (a click, as a card video does), never by itself on arrival. Starting it stops a card video,
+ * and a card video (or a preview) starting stops it: it announces itself as the soundtrack, since for this song it
+ * is, which also keeps the soundtrack switched on. At the end it starts over, as the preview loops. A video whose
+ * owner blocks playback on other sites reports "blocked", and the bar links out instead.
+ */
+function useYouTubeFallback(id: string | null, host: React.RefObject<HTMLDivElement | null>) {
+  const player = useRef<YTPlayer | null>(null);
+  const [state, setState] = useState<"loading" | "ready" | "blocked">("loading");
+  const [playing, setPlaying] = useState(false);
+  const [time, setTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  // Pressed before the player was ready: start as soon as it is.
+  const wantPlay = useRef(false);
+  // Announcing is synchronous, so this tells our own announcement from another player's.
+  const announcing = useRef(false);
+  const announce = useCallback(() => {
+    announcing.current = true;
+    announcePlay("soundtrack");
+    announcing.current = false;
+  }, []);
+  // Another song's video: afresh, stopped, at 0:00.
+  const [seenId, setSeenId] = useState(id);
+  if (seenId !== id) {
+    setSeenId(id);
+    setState("loading");
+    setPlaying(false);
+    setTime(0);
+    setDuration(0);
+  }
+
+  useEffect(() => {
+    if (!id || !host.current) return;
+    let alive = true;
+    wantPlay.current = false;
+    // YouTube swaps this element for its iframe, so React never manages it.
+    const el = document.createElement("div");
+    host.current.appendChild(el);
+    // Captions are unloaded as they load, as in a card video (CardVideo): there's no picture to read them on anyway.
+    const noCaptions = () => player.current?.unloadModule?.("captions");
+    loadYouTube().then(
+      (YT) => {
+        if (!alive) return;
+        player.current = new YT.Player(el, {
+          videoId: id,
+          host: "https://www.youtube-nocookie.com",
+          width: 200,
+          height: 200,
+          playerVars: { controls: 0, rel: 0, playsinline: 1, iv_load_policy: 3, cc_load_policy: 0, origin: window.location.origin, enablejsapi: 1 },
+          events: {
+            onReady: () => {
+              if (!alive) return;
+              setDuration(player.current?.getDuration() ?? 0);
+              setState("ready");
+              if (wantPlay.current) {
+                wantPlay.current = false;
+                announce();
+                player.current?.playVideo();
+              }
+            },
+            onApiChange: noCaptions,
+            onStateChange: (e) => {
+              setPlaying(e.data === YT.PlayerState.PLAYING || e.data === YT.PlayerState.BUFFERING);
+              if (e.data === YT.PlayerState.PLAYING) {
+                announce(); // a card video stops
+                noCaptions();
+                setDuration(player.current?.getDuration() ?? 0);
+              } else if (e.data === YT.PlayerState.ENDED) {
+                player.current?.seekTo(0, true); // and round again, as the preview loops
+                player.current?.playVideo();
+              }
+            },
+            // 101/150: blocked on other sites; 100: removed or private; 2/5: bad id or HTML5 trouble.
+            onError: () => alive && setState("blocked"),
+          },
+        });
+      },
+      () => alive && setState("blocked"), // the player script didn't load (offline, blocked): link out instead
+    );
+    return () => {
+      alive = false;
+      player.current?.destroy();
+      player.current = null;
+      el.remove();
+    };
+  }, [id, host, announce]);
+
+  useEffect(() => {
+    if (!playing) return;
+    const t = setInterval(() => setTime(player.current?.getCurrentTime() ?? 0), 250);
+    return () => clearInterval(t);
+  }, [playing]);
+
+  // A card video or a preview starting stops it; its own announcement doesn't.
+  useEffect(() => onOtherPlay("fallback", () => !announcing.current && player.current?.pauseVideo?.()), []);
+
+  const toggle = () => {
+    if (playing) {
+      player.current?.pauseVideo();
+      return;
+    }
+    announce();
+    if (player.current && state === "ready") player.current.playVideo();
+    else wantPlay.current = true;
+  };
+  const seek = (s: number) => {
+    player.current?.seekTo(s, true);
+    setTime(s);
+  };
+  return { state, playing, time, duration, toggle, seek };
 }
 
 /** The one-row player's height, px (the Figma's 625:9187 had 48; the user's 52, 2026-12-02). */
