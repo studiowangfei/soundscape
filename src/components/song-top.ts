@@ -211,11 +211,9 @@ export function cornerEntrance(o: { now: number; landsAt: number | null; title: 
 }
 /** How long before the title comes to rest they're in place (ms). */
 export const CORNER_LEAD = 300;
-/** Leaving for the wheel, they go as they came, reversed (cornerKeyframes played backwards), over as long (ms). */
-export const cornerExitMs = (entranceMs: number | null) => Math.max(CORNER_MIN_MS, entranceMs ?? 0);
 /** How far (px) they rise: twice what the title does when it doesn't fly (page-enter's --enter-y), the user's (2026-12-04; was 8). */
 export const CORNER_RISE = 16;
-/** Their entrance's shortest (and their exit's), should the title be landing already (ms). */
+/** Their entrance's shortest, should the title be landing already (ms). */
 export const CORNER_MIN_MS = 200;
 
 /**
@@ -230,4 +228,17 @@ export function cornerKeyframes(delay: number, ms: number): Keyframe[] {
   const to = { "--icon-in": 1, marginTop: "0px", offset: 1 };
   if (delay <= 0) return [{ ...from, offset: 0, easing: "ease-out" }, to];
   return [{ ...from, offset: 0 }, { ...from, offset: delay / (delay + ms), easing: "ease-out" }, to];
+}
+
+/**
+ * Leaving for the wheel, Back and Share go with the page's own title and cards (over as long: SongView), sinking
+ * CORNER_RISE px as they fade, quickest at the start, so they're gone as the wheel's page comes: they used to go as they
+ * came, reversed and as long, lingering at first, and were still there as the landing's emoji came in (the user's,
+ * 2026-12-09: "disappear not fast enough and they overlap with emoji icons' reappearing").
+ */
+export function cornerExitKeyframes(): Keyframe[] {
+  return [
+    { "--icon-in": 1, marginTop: "0px", offset: 0, easing: "ease-out" },
+    { "--icon-in": 0, marginTop: `${CORNER_RISE}px`, offset: 1 },
+  ];
 }

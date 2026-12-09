@@ -6,6 +6,7 @@ import { GlassEdge, useGlass, useGlassSettingsOrSaved } from "./glass/Glass";
 import { fallbackFilter, fillColor, glassLook } from "./glass/settings";
 import type { Params } from "./backdrops/params";
 import { onCapsule } from "./landing/settings";
+import { ICON_GREY_PARAMS, ICON_GREY_STORE, iconGreyToSave, readIconGrey } from "./icon-grey";
 import { BAR_GLASS_PARAMS, BAR_GLASS_STORE, BAR_PARAMS, barGlassLook, barGlassSettings, barGlyphSize, GLASS_ICONS_PARAM, GLYPH_STROKE, GLYPHS, glassIconsToSave, glyphSize, glyphViewBox, iconBarToSave, ICON_BAR_STORE, ICON_STORE, PLAY_ROUNDING, readGlassIcons, readIconBar, type Glyph } from "./icon-style";
 
 // Tune → Icons, shared by every page and every icon that has the two styles (icon-style.ts): kept here once read, so a
@@ -59,6 +60,36 @@ function setBar(next: Params) {
   window.dispatchEvent(new Event(CHANGED));
 }
 
+// The grey icons of the few song pages too bright for white ones (icon-grey.ts: Tune → Icons), the same way.
+const GREY_DEFAULTS = readIconGrey(null);
+let grey: Params | null = null;
+function readGreySaved(): Params {
+  if (grey === null) {
+    try {
+      grey = readIconGrey(JSON.parse(localStorage.getItem(ICON_GREY_STORE) ?? "null"));
+    } catch {
+      grey = GREY_DEFAULTS;
+    }
+  }
+  return grey;
+}
+function setGrey(next: Params) {
+  grey = next;
+  try {
+    const save = iconGreyToSave(next);
+    if (Object.keys(save).length) localStorage.setItem(ICON_GREY_STORE, JSON.stringify(save));
+    else localStorage.removeItem(ICON_GREY_STORE);
+  } catch {
+    // Not remembered; fine.
+  }
+  window.dispatchEvent(new Event(CHANGED));
+}
+
+/** Whether the bright song pages' icons are grey, and which grey (Tune → Icons; icon-grey.ts). */
+export function useIconGrey(): Params {
+  return useSyncExternalStore(subscribe, readGreySaved, () => GREY_DEFAULTS);
+}
+
 // Tune → Search bar glass: the bar's own changes to the cards' glass (icon-style.ts BAR_GLASS_PARAMS), the same way.
 const NO_CHANGES: Params = {};
 let barGlass: Params | null = null;
@@ -108,18 +139,24 @@ export function useIconBar(): Params {
   return useSyncExternalStore(subscribe, readBar, () => BAR_DEFAULTS);
 }
 
-/** The Tune panel's "Icons" group: the switch between the current icons and Liquid Glass ones, and how the search bar's are drawn. */
+/** The Tune panel's "Icons" group: the switch between the current icons and Liquid Glass ones, how the search bar's are
+ * drawn, and the grey of the few song pages too bright for white icons (icon-grey.ts). */
 export function useIconsTune(): { glass: boolean; section: TuneSection } {
   const glass = useGlassIcons();
   const barValues = useIconBar();
+  const greyValues = useIconGrey();
   return {
     glass,
     section: {
       title: "Icons",
-      specs: [GLASS_ICONS_PARAM, ...BAR_PARAMS],
-      values: { glassIcons: glass ? 1 : 0, ...barValues },
-      onParam: (key, v) => (key === GLASS_ICONS_PARAM.key ? setGlassIcons(v === 1) : setBar({ ...readBar(), [key]: v })),
-      onReset: () => setBar(BAR_DEFAULTS),
+      specs: [GLASS_ICONS_PARAM, ...BAR_PARAMS, ...ICON_GREY_PARAMS],
+      values: { glassIcons: glass ? 1 : 0, ...barValues, ...greyValues },
+      onParam: (key, v) =>
+        key === GLASS_ICONS_PARAM.key ? setGlassIcons(v === 1) : key in GREY_DEFAULTS ? setGrey({ ...readGreySaved(), [key]: v }) : setBar({ ...readBar(), [key]: v }),
+      onReset: () => {
+        setBar(BAR_DEFAULTS);
+        setGrey(GREY_DEFAULTS);
+      },
     },
   };
 }

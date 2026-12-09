@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { rowFit } from "./landing/wheel";
 import { matches, PHONE_LAYOUT_QUERY } from "./env";
-import { flightDuration as held, flightPath, flightTuneFor, pairTokens, shownShare, spring, springFrames, springSettle, titleTokens, type FlightTune, type Rect } from "./title-flight";
+import { flightDuration as held, flightPath, flightTuneFor, pairTokens, pieceBox, shownShare, spring, springFrames, springSettle, titleTokens, type FlightTune, type Rect } from "./title-flight";
 import { savedFlightTune } from "./useTitleFlightTune";
 import { appendTitleWords } from "./TitleWords";
 
@@ -401,10 +401,11 @@ export function landTitleFlight(slug: string, lines: Line[], near: () => void, d
   return true;
 }
 
-const px = (r: Rect, f: Font): React.CSSProperties => ({
+// With room round its text for ink past its box (pieceBox: Safari cut the J's tail and the f's hook off), the text where
+// it was, scaled about its corner; as far as it showed on the wheel (a long title's ellipsis cut it short).
+const px = (r: Rect, f: Font, shown: number): React.CSSProperties => ({
   position: "absolute",
-  left: r.x,
-  top: r.y,
+  ...pieceBox(r, shown),
   fontFamily: f.family,
   fontSize: f.size,
   fontWeight: f.weight,
@@ -412,7 +413,6 @@ const px = (r: Rect, f: Font): React.CSSProperties => ({
   // A line exactly the text's own height: the glyphs sit where they sat in the page.
   lineHeight: `${r.h}px`,
   whiteSpace: "pre",
-  transformOrigin: "0 0",
 });
 
 /** 0 below `a`, 1 above `b`, smoothly between. */
@@ -520,14 +520,13 @@ export function TitleFlightLayer() {
         <span
           key={`a${i}`}
           data-from={i}
-          // As far as it showed on the wheel (a long title's ellipsis cut it short).
-          style={{ ...px(p.rect, p.font), opacity: p.shown > 0 ? 1 : 0, clipPath: p.shown < 1 ? `inset(0 ${(1 - p.shown) * 100}% 0 0)` : undefined }}
+          style={{ ...px(p.rect, p.font, p.shown), opacity: p.shown > 0 ? 1 : 0 }}
         >
           {p.text}
         </span>
       ))}
       {f.to.map((p, j) => (
-        <span key={`b${j}`} data-to={j} style={{ ...px(p.rect, p.font), opacity: 0, clipPath: p.shown < 1 ? `inset(0 ${(1 - p.shown) * 100}% 0 0)` : undefined }}>
+        <span key={`b${j}`} data-to={j} style={{ ...px(p.rect, p.font, p.shown), opacity: 0 }}>
           {p.text}
         </span>
       ))}

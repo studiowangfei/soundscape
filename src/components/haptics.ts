@@ -10,8 +10,11 @@ import { useEffect, useState } from "react";
  * only: from 26.5 WebKit ticks only for a real tap (a trusted event), so nothing on an iPhone can tick while scrolling.
  */
 
-/** How long each kind of pulse is, ms: a tap on a control or a song; a song passing the middle as the wheel is turned by hand. */
-const PULSE = { tap: 35, step: 20 } as const;
+/**
+ * How long each kind of pulse is, ms: a tap on a control or a song; a song passing the middle as the wheel is turned by
+ * hand; the splash's water coming in (backdrops/splash.ts), longer, so it's felt as more.
+ */
+export const PULSE = { tap: 35, step: 20, splash: 80 } as const;
 export type Haptic = keyof typeof PULSE;
 
 /** Songs passing faster than this (a flick) tick no closer together than this, ms, so the wheel never just buzzes. */

@@ -11,10 +11,11 @@ const wheelTurn = new WheelTurn();
 const page = () => document.scrollingElement ?? document.documentElement;
 const atTop = () => page().scrollTop <= 0;
 const atBottom = () => page().scrollTop + window.innerHeight >= page().scrollHeight - 1;
-const cardOpen = () => !!document.querySelector("[data-card-dialog]");
+// An open card, or the share sheet (share/ShareSheet.tsx) over the page or a card: the page under them stays put.
+const cardOpen = () => !!document.querySelector("[data-card-dialog], [data-share-sheet]");
 const typingIn = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || !!t.closest("input, textarea, select"));
-/** Where a gesture is never a turn: the open card, the Tune panel, form fields. */
-const outOfBounds = (t: EventTarget | null) => typingIn(t) || (t instanceof Element && !!t.closest("[data-card-dialog], [data-backdrop-ui]"));
+/** Where a gesture is never a turn: the open card, the share sheet, the Tune panel, form fields. */
+const outOfBounds = (t: EventTarget | null) => typingIn(t) || (t instanceof Element && !!t.closest("[data-card-dialog], [data-share-sheet], [data-backdrop-ui]"));
 /** Over the card row: it's swiped sideways, so up and down on it, by finger or trackpad, never turn. */
 const onCards = (t: EventTarget | null) => t instanceof Element && !!t.closest("[data-card-row]");
 

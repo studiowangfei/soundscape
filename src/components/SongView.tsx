@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { neighbours, type NavSong, type SongLink } from "@/content/neighbours";
 import type { Entry } from "@/content/schema";
 import type { VisitorComment } from "@/content/visitors";
+import type { ShareImages } from "@/content/share-images";
 import { BackdropSwitcher, songScene, useBackdropParams, useBackdropVariant } from "./backdrops/Backdrop";
 import { Entrance, useStage, useStageScene } from "./backdrops/Stage";
 import { TIMING } from "./backdrops/stage-model";
@@ -27,15 +28,21 @@ import { useDevBadgeAt } from "./useDevBadgeAt";
 import { useSongClose, useSongSwipeBack, useSongTurn } from "./useSongTurn";
 import { useTurnTune } from "./useTurnTune";
 import { useTypeface } from "./useTypeface";
-import { BarPane, GlyphSvg, useIconsTune } from "./GlassIcon";
+import { BarPane, GlyphSvg, useIconGrey, useIconsTune } from "./GlassIcon";
+import { greyIconsOf } from "./icon-grey";
 import { glyphSize, type Glyph } from "./icon-style";
-import { cornerEntrance, cornerExitMs, cornerKeyframes, songShare } from "./song-top";
+import { cornerEntrance, cornerExitKeyframes, cornerKeyframes } from "./song-top";
 import { useSongTop } from "./useSongTop";
 import { savedTitleMove, useTitleFlightTune } from "./useTitleFlightTune";
 import { useTitleFit } from "./useTitleFit";
 import { songArtistClass, SongTitle, songCornerBox, songHeaderClass, songHeaderStyle, songTopKinds, songTopVars } from "./SongTitle";
 import { flyBackToWheel, landTitleFlight, startTurnFlight, titleFlying, titleLandsAt, type Line } from "./TitleFlight";
 import { useCoverSwap } from "./backdrops/cover-swap-trial"; // cover swap trial
+import { arrivalPending, markArrived } from "./share/arrival";
+import { songPath, type ShareSubject } from "./share/share";
+import { ShareContext, type ShareApi } from "./share/ShareContext";
+import { ShareSheet } from "./share/ShareSheet";
+import { useSplashTune } from "./useSplashTune";
 
 /**
  * One song, laid out after the Figma song page: the title, artist and preview player at the top left, and the cards in
@@ -44,7 +51,7 @@ import { useCoverSwap } from "./backdrops/cover-swap-trial"; // cover swap trial
  * cards 28 from the bottom, 13 on phones, their own gap. The design's wordmark is hidden for now.) Up and down turn to the next and previous song (useSongTurn: a swipe, the
  * wheel, ↑ / ↓; docs/plans/2026-11-17-song-paging-design.md), as ⏮ / ⏭ do; Escape goes back to all songs, as Close does.
  */
-export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { entry: Entry; visitors?: VisitorComment[]; songs: NavSong[]; titles: string[]; icons?: Record<string, string> }) {
+export function SongView({ entry, visitors = [], songs, titles, icons = {}, shareImages, openCard }: { entry: Entry; visitors?: VisitorComment[]; songs: NavSong[]; titles: string[]; icons?: Record<string, string>; shareImages: ShareImages; openCard?: string }) {
   // Previous and next step through the songs as the landing wheel lists them this visit (its shuffle and the sort
   // chosen), which only the browser knows: until it's read, as the catalogue lists them.
   const [nav, setNav] = useState(() => neighbours(songs, entry.slug));
@@ -57,6 +64,9 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
   const tune = useBackdropParams();
   const typeface = useTypeface();
   const iconsTune = useIconsTune();
+  // On the few song pages too bright for white icons, the top's are grey (icon-grey.ts, Tune → Icons).
+  const iconGrey = useIconGrey();
+  const greyWhere = iconGrey.greyIcons ? greyIconsOf(entry.slug) : null;
   const glass = useGlassTune();
   const mobileCard = useMobileCard();
   const playerBelow = mobileCard.player === "below";
@@ -64,6 +74,7 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
   // Tune → Song page: Close in the top right corner (as it was), or Back and Share in the two top corners (song-top.ts).
   const songTop = useSongTop();
   const titleFlight = useTitleFlightTune();
+  const splashTune = useSplashTune();
   const coverSwap = useCoverSwap(); // cover swap trial: Tune → Covers
   const top = songTop.top;
   // The title between Back and Share (Tune → Song page): at the left on wider screens, or centred (with the player
@@ -151,13 +162,11 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
     if (el && !corners.current.includes(el)) corners.current.push(el);
   };
   const cornersIn = useRef(false);
-  const cornersMs = useRef<number | null>(null); // how long their entrance took, for their exit
   useLayoutEffect(() => {
     if (!sized || cornersIn.current) return;
     cornersIn.current = true;
     const t = cornerEntrance({ now: performance.now(), landsAt: flewIn ? titleLandsAt(entry.slug) : null, title: entranceLeft(titleRef.current?.parentElement), fromSong, reduced: window.matchMedia("(prefers-reduced-motion: reduce)").matches });
     if (!t) return;
-    cornersMs.current = t.ms;
     const anims = corners.current.filter((el) => el.isConnected).map((el) => el.animate(cornerKeyframes(t.delay, t.ms), { duration: t.delay + t.ms, fill: "backwards" }));
     return () => {
       for (const a of anims) a.cancel();
@@ -175,19 +184,29 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
   useEffect(() => {
     sessionSet(LANDING_FOCUS_KEY, entry.slug);
   }, [entry.slug]);
+  // Reached by a card's address (app/songs/[slug]/[card]): the entry it arrived on becomes the song's own, and the card,
+  // opening once the cards are in (CardGrid), adds its step over it as a tap does, so Back closes the card and stays here.
+  // Once: the entry is marked (share/arrival.ts), so coming back to it later shows the song page without the card again.
+  // Decided as the page first renders, before any effect marks it (React runs effects twice while developing).
+  const [arriving] = useState(() => !!openCard && typeof window !== "undefined" && arrivalPending());
+  useEffect(() => {
+    if (arriving) markArrived(songPath(entry.slug));
+    // Only on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // `dir`: to the next or previous song, which way the page turns (⏮ / ⏭ and the gestures); `replace`: in place of this
   // page in the history (the gestures: Back goes to the page before the songs, not through each).
   const go = (href: string, to: "landing" | "song", next?: SongLink, how: { dir?: PageDir; replace?: boolean } = {}) => {
     if (out) return;
-    if (to === "landing") cornersOut(corners.current, cornerExitMs(cornersMs.current));
-    // This page's exit, from now (BACK_EXIT, quicker back to all songs with the title flying).
+    // This page's exit, from now (BACK_EXIT, quicker back to all songs with the title flying); Back and Share go with it.
     const flies = to === "landing" && titleFlight.move === "fly";
+    if (to === "landing") cornersOut(corners.current, flies ? BACK_EXIT : TIMING.songExit);
     const exited = new Promise((r) => window.setTimeout(r, flies ? BACK_EXIT : TIMING.songExit));
     // Back to all songs, the cover moves: the page changes once it's moving (its rendering then can't hold it up), but
     // with the title flying, as soon as this page's exit is over: the wheel's rows sweep in sooner (the user's,
     // 2026-12-03), the cover's move setting off a moment later if the wheel's page is quick to come. The landing page's
     // fog starts building now, under the moving cover, so it's ready to mist over as the cover lands.
-    const moving = to === "landing" ? stage.leave({ mode: "landing", song: backdrop, scene: landingScene(backdrop, landing.fog, false, coverSwap.swap) }) /* cover swap trial: coverSwap */ : Promise.resolve();
+    const moving = to === "landing" ? stage.leave({ mode: "landing", song: backdrop, scene: landingScene(backdrop, landing.fog, false, coverSwap.swap, coverSwap.middle) }) /* cover swap trial: coverSwap */ : Promise.resolve();
     // Back to all songs, the title flies back into the wheel (Tune → Title move), where the wheel will show it.
     const at = titles.indexOf(entry.title);
     const lines = pageLines();
@@ -220,29 +239,14 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
   const outShift = out === "song" && outDir ? { translate: `0 ${-outDir * 8}px` } : undefined;
   // (Quicker back to all songs with the title flying: BACK_EXIT.)
   const fade = `transition-[opacity,translate] ${out === "landing" && titleFlight.move === "fly" ? "duration-[100ms]" : "duration-[180ms]"} ease-out`;
-  // Share: the system's share sheet where there is one, else the song's address copied, said under the button a moment.
-  const [copied, setCopied] = useState(false);
-  const share = async () => {
-    const data = songShare(entry, location.origin);
-    if (typeof navigator.share === "function") {
-      try {
-        await navigator.share(data);
-      } catch {
-        // Dismissed; fine.
-      }
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(data.url);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    } catch {
-      // No clipboard either; nothing to do.
-    }
-  };
+  // Share: the share sheet (share/ShareSheet.tsx), for the song from the corner button, or for a card from its own (an
+  // open card's source line: share/CardShareButton.tsx, through ShareContext).
+  const [sharing, setSharing] = useState<{ subject: ShareSubject; anchor: HTMLElement } | null>(null);
+  const shareSong = { slug: entry.slug, title: entry.title, artist: entry.artist };
+  const shareApi: ShareApi = { song: shareSong, open: (subject, anchor) => setSharing({ subject, anchor }) };
   // The landing search bar arrow's colour and opacity (Tune → Search bar), so the top's buttons and it read as one set of
   // icons; hidden until the landing wheel has been measured (their size comes from it).
-  const iconStyle = { width: box ?? 0, height: box ?? 0, "--icon": look.iconColor, "--icon-a": look.arrowOpacity } as React.CSSProperties;
+  const iconStyle = { width: box ?? 0, height: box ?? 0, "--icon": look.iconColor, "--icon-a": look.arrowOpacity, "--icon-grey": `${iconGrey.grey} ${iconGrey.grey} ${iconGrey.grey}` } as React.CSSProperties;
   const iconClass = `${iconsTune.glass ? "" : ICON_HOVER} text-[rgb(var(--icon))] ${box ? "" : "invisible"}`;
   // Back and Share stand in the two top corners as the title stood (the page's margin in, its top as the title's was:
   // --head-top), their boxes 3/32 wider than their circles each side.
@@ -260,6 +264,7 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
   return (
     // The fingerprints of the cards' icons, for their addresses (cards/Attribution).
     <IconVersions.Provider value={icons}>
+    <ShareContext.Provider value={shareApi}>
     <GlassProvider value={glass.settings}>
     {/* The top's corners and margins (SongTitle.tsx songTopVars; the title's caps stay level with the close button's
         circle on phones: the header's phone padding). */}
@@ -269,7 +274,7 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
           → Icons a circle of the search bar's glass (Tune → Search bar glass) 80% as big as its sort and arrow, and lit, swelling
           under a press, as they are (globals.css .glass-disc). */}
       {top === "close" ? (
-        <Link {...leave} ref={corner} aria-label="Close, back to song wheel" title="Back to song wheel" className={`${TOP_RIGHT} ${iconClass}`} style={iconStyle}>
+        <Link {...leave} ref={corner} aria-label="Close, back to song wheel" title="Back to song wheel" className={`${TOP_RIGHT} ${iconClass}`} style={iconStyle} data-icons={greyWhere ?? undefined}>
           {box && <Hit size={box} />}
           {disc ? (
             <CornerIcon glyph="close" disc={disc} box={box ?? 0} />
@@ -283,16 +288,13 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
         <>
           {/* The Figma's options (Tune → Song page): Back, the same way back as Close, in the top left corner, and
               Share in the top right, drawn as Close is (iOS's chevron.left and square.and.arrow.up). */}
-          <Link {...leave} ref={corner} aria-label="Back to song wheel" title="Back to song wheel" className={`fixed z-30 grid place-items-center ${iconClass}`} style={{ ...iconStyle, top: cornerTop, left: cornerSide("left") }}>
+          <Link {...leave} ref={corner} aria-label="Back to song wheel" title="Back to song wheel" className={`fixed z-30 grid place-items-center ${iconClass}`} style={{ ...iconStyle, top: cornerTop, left: cornerSide("left") }} data-icons={greyWhere ?? undefined}>
             {box && <Hit size={box} />}
             <CornerIcon glyph="back" disc={disc} box={box ?? 0} />
           </Link>
-          <button type="button" ref={corner} onClick={share} aria-label="Share this song" title="Share" className={`fixed z-30 grid cursor-pointer place-items-center ${iconClass}`} style={{ ...iconStyle, top: cornerTop, right: cornerSide("right") }}>
+          <button type="button" ref={corner} onClick={(e) => shareApi.open({ song: shareSong }, e.currentTarget)} aria-label="Share this song" title="Share" className={`fixed z-30 grid cursor-pointer place-items-center ${iconClass}`} style={{ ...iconStyle, top: cornerTop, right: cornerSide("right") }} data-icons={greyWhere ?? undefined}>
             {box && <Hit size={box} />}
             <CornerIcon glyph="share" disc={disc} box={box ?? 0} />
-            <span aria-live="polite" className={`pointer-events-none absolute top-full right-[9.375%] mt-1.5 text-[13px] whitespace-nowrap text-white/80 transition-opacity ${copied ? "" : "opacity-0"}`}>
-              {copied ? "Link copied" : ""}
-            </span>
           </button>
         </>
       )}
@@ -340,13 +342,17 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
             the backdrop (PlayerCover). A finger wipes the fog behind it only after holding still (data-wipe-hold:
             backdrops/variants.tsx), as it's mostly controls. */}
         <div data-wipe-hold className={`${fade} ${out === "landing" ? "opacity-0" : ""} px-page ${foot ? "order-4 pb-[max(24px,env(safe-area-inset-bottom))] phone:pb-[max(13px,env(safe-area-inset-bottom))]" : `order-1 mt-[45px] phone:mt-0 ${playerBelow ? "phone:order-4 phone:pb-[max(13px,env(safe-area-inset-bottom))]" : ""}`}`}>
-          {/* With a centred title (Tune → Song page: title between, centred; or at the left, on phones), centred too. */}
-          <Entrance stayFrom="song" className={centred ? "flex justify-center" : top === "between" ? "phone:flex phone:justify-center" : ""}>
-            <PreviewBar cover={backdrop.cover} coverDrift={turnTune.coverDrift} preview={entry.preview} youtubeUrl={entry.youtubeUrl} nav={nav} links={streamLinks(entry)} onSkip={(href, to, dir) => go(href, "song", to, { dir })} row={songTop.player === "row"} />
+          {/* With a centred title (Tune → Song page: title between, centred; or at the left, on phones), centred too. Its
+              glass fades itself up (holdsGlass, PreviewBar's page-faded): this wrapper fading up cut it off from the page
+              for the whole fade, and it snapped to glass as the fade ended (the user saw a flash, 2026-12-05). */}
+          <Entrance stayFrom="song" holdsGlass className={centred ? "flex justify-center" : top === "between" ? "phone:flex phone:justify-center" : ""}>
+            <PreviewBar cover={backdrop.cover} coverDrift={turnTune.coverDrift} preview={entry.preview} nav={nav} links={streamLinks(entry)} onSkip={(href, to, dir) => go(href, "song", to, { dir })} row={songTop.player === "row"} />
           </Entrance>
         </div>
         <CardGrid
           cards={rowCards(entry.cards, visitors, entry.slug)}
+          slug={entry.slug}
+          openOnArrival={arriving ? openCard : undefined}
           mobile={mobileCard.variant}
           style={outShift}
           // On phones the row ends the cards' own gap (13px) above the window's bottom, clear of the home indicator, or
@@ -360,7 +366,7 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
 
       {/* Shaking the phone lets drops fall down this song's glass, as on the landing page (landing/ShakeDrops; on an
           iPhone once the motion sensor has been allowed, which the landing page's 💧 asks for). */}
-      <ShakeDrops ready={!out && tune.ready} onDrop={() => stage.drip(sceneKey)} />
+      <ShakeDrops ready={!out && tune.ready} onDrop={() => stage.drip(sceneKey)} onSplash={() => stage.splash(sceneKey)} busy={() => stage.splashing(sceneKey)} />
 
       {TUNING && (
         <BackdropSwitcher
@@ -369,7 +375,7 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
           params={tune.params[variant]}
           onParam={(key, v) => tune.setParam(variant, key, v)}
           onReset={() => tune.reset(variant)}
-          lead={[typeface.section, iconsTune.section, songTop.section, titleFlight.section, coverSwap.section /* cover swap trial */]}
+          lead={[typeface.section, iconsTune.section, songTop.section, titleFlight.section, coverSwap.section /* cover swap trial */, splashTune.section]}
           extra={[glass.section, mobileCard.section, turnTune.section]}
           // At the left edge's middle, clear of the top's buttons whichever top (useDevBadgeAt: Next's badge just above
           // it), its panel opening to its right, in the middle of the window.
@@ -378,16 +384,18 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {} }: { 
         />
       )}
     </main>
+      <ShareSheet subject={sharing?.subject ?? null} anchor={sharing?.anchor ?? null} images={shareImages} onClose={() => setSharing(null)} />
     </GlassProvider>
+    </ShareContext.Provider>
     </IconVersions.Provider>
   );
 }
 
 /**
- * Leaving for the wheel, Back and Share (or Close: `els`) go as they came, reversed: fading out and sinking (song-top.ts
- * cornerKeyframes played backwards) over `ms`. As copies, set where they are on a layer of their own over the next
- * page, the buttons themselves hidden: the page changes under them 0.1 s after the press (BACK_EXIT), and they'd be
- * cut off. None with less motion asked for.
+ * Leaving for the wheel, Back and Share (or Close: `els`) fade out and sink over `ms`, with the page's own exit, so
+ * they're gone as the wheel's page and its emoji come (song-top.ts cornerExitKeyframes). As copies, set where they are
+ * on a layer of their own over the next page, the buttons themselves hidden: the page changes under them as their
+ * fade ends, and they'd be cut off. None with less motion asked for.
  */
 function cornersOut(els: HTMLElement[], ms: number) {
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -401,10 +409,11 @@ function cornersOut(els: HTMLElement[], ms: number) {
     const b = el.getBoundingClientRect();
     const copy = el.cloneNode(true) as HTMLElement;
     for (const a of [...copy.attributes]) if (a.name !== "class" && a.name !== "style") copy.removeAttribute(a.name);
-    Object.assign(copy.style, { position: "fixed", left: `${b.left}px`, top: `${b.top}px`, right: "auto", bottom: "auto", width: `${b.width}px`, height: `${b.height}px`, margin: "0" });
+    // In the colour it shows (a bright song's grey comes from its data-icons, which the copy doesn't keep).
+    Object.assign(copy.style, { position: "fixed", left: `${b.left}px`, top: `${b.top}px`, right: "auto", bottom: "auto", width: `${b.width}px`, height: `${b.height}px`, margin: "0", color: getComputedStyle(el).color });
     host.append(copy);
     el.style.visibility = "hidden";
-    return copy.animate(cornerKeyframes(0, ms), { duration: ms, direction: "reverse", fill: "forwards" });
+    return copy.animate(cornerExitKeyframes(), { duration: ms, fill: "forwards" });
   });
   document.body.append(host);
   void Promise.allSettled(anims.map((a) => a.finished)).then(() => host.remove());

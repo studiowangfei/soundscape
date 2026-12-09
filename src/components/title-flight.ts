@@ -240,6 +240,29 @@ export function flightPath(s: Rect, t: Rect, lead: { s: Rect; t: Rect }, tune: P
   };
 }
 
+/**
+ * Room round each flying piece's text, in ems of its type: Safari draws a moving piece (a layer of its own) only within
+ * its box, and some letters' ink runs past theirs: the J's tail, 0.14em to the left of "Jackson"; the f's hook, 0.1em to
+ * the right of "of" (Libre Baskerville). The user saw them cut off as the title flew (2026-12-05).
+ */
+export const INK_ROOM = 0.3;
+
+/**
+ * A flying piece's box (TitleFlight.tsx): its text at `r` (px), with INK_ROOM round it, scaled about the text's top
+ * left corner (where the flight's transforms take it from); shown as far as `shown` of the way across (a long title cut
+ * short by the wheel's ellipsis), the room above, below and before it kept.
+ */
+export function pieceBox(r: Rect, shown: number) {
+  const room = `${INK_ROOM}em`;
+  return {
+    left: `calc(${r.x}px - ${room})`,
+    top: `calc(${r.y}px - ${room})`,
+    padding: room,
+    transformOrigin: `${room} ${room}`,
+    clipPath: shown < 1 ? `inset(0 calc(${room} + ${(1 - shown) * r.w}px) 0 0)` : undefined,
+  };
+}
+
 /** How much of a piece shows across on the wheel, 0–1, where a long title is cut short at `clip` (px; null: whole). */
 export function shownShare(r: Rect, clip: number | null) {
   if (clip === null) return 1;
