@@ -49,7 +49,7 @@ export const GLASS_PARAMS: Param[] = [
   // Black below zero, white above (as Fill below): over the darkened backdrop.
   { key: "clearTint", label: "Haze (dark – light)", min: -0.5, max: 0.3, step: 0.005, value: 0.2, when: "clear" }, // the user's (2026-12-09; 0.15 on 2026-12-04, 0.14 on 2026-12-03, 0.1 before)
   { key: "clearRim", label: "Rim light", min: 0, max: 1, step: 0.05, value: 0.1, when: "clear" }, // the user's (2026-12-04; none on 2026-12-03, 0.2 on 2026-12-02, 0.1 before)
-  { key: "clearGlow", label: "Glow inside the rim", min: 0, max: 0.5, step: 0.01, value: 0, when: "clear" }, // none, the user's (2026-12-02; was 0.1)
+  { key: "clearGlow", label: "Glow inside the rim", min: 0, max: 0.5, step: 0.01, value: 0.05, when: "clear" }, // the user's (2026-12-10; none from 2026-12-02, 0.1 before)
   // Canvas UI's glass on the cards (the tiles and the open card; the player keeps Liquid Glass). Its own values are
   // Tailwind's backdrop-blur-md (12px), bg-black/25 and border-white/10, nothing lifted or saturated (lift 1, saturation
   // 1, tint -0.25): over our dimmed cover that's near black, so it starts lifted, more saturated and lightly white.
