@@ -83,8 +83,8 @@ export const PARAMS = {
     ...zoom(10, 20),
   ],
   fog: [
-    { key: "density", label: "Mist thickness", min: 0, max: 1, step: 0.02, value: 0 },
-    { key: "opacity", label: "Mist opacity", min: 0, max: 1, step: 0.02, value: 0.1 }, // the user's (2026-12-09; 0 on 2026-12-04, 0.1 on 2026-12-03, 0 on 2026-12-02)
+    { key: "density", label: "Mist thickness", min: 0, max: 1, step: 0.02, value: 0.1 }, // the user's (2026-12-10; was 0)
+    { key: "opacity", label: "Mist opacity", min: 0, max: 1, step: 0.02, value: 0.2 }, // the user's (2026-12-10; 0.1 on 2026-12-09, 0 on 2026-12-04, 0.1 on 2026-12-03, 0 on 2026-12-02)
     { key: "blur", label: "Mist blur (half on phones)", min: 2, max: 120, step: 1, value: 4, unit: "px" },
     { key: "bloom", label: "Light bloom", min: 0, max: 1, step: 0.05, value: 0 }, // none, the user's (2026-12-09; was 0.5)
     { key: "patchiness", label: "Patchiness", min: 0, max: 1, step: 0.05, value: 0 },

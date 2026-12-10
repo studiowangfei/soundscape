@@ -19,11 +19,12 @@ const DEFAULT_SWAP = true;
 /**
  * TRIAL (2026-12-04), within the swap: on upright screens (phones, iPads held upright) the landing page's cover in the
  * middle of the window, as wide as it, its edge bleed and its colours above and below (the user's: "try centering it as
- * fit with edge bleed etc. at top and bottom"), not across the window's top (Tune → Covers, on by default). To drop it:
+ * fit with edge bleed etc. at top and bottom"), not across the window's top (Tune → Covers; off by default since
+ * 2026-12-10, the user's, after shipping on from 2026-12-07). To drop it:
  * this, readCoverMiddle and the "middle" layout (art.ts coverFrame, edgeBleed, zoomOrigin; stage-model.ts Kind).
  */
 export const COVER_MIDDLE_STORE = "soundscape.coverMiddle";
-const DEFAULT_MIDDLE = true;
+const DEFAULT_MIDDLE = false;
 
 const readSwitch = (key: string, fallback: boolean) => {
   try {
@@ -36,7 +37,7 @@ const readSwitch = (key: string, fallback: boolean) => {
 
 /** Swapped, as saved in this browser (on, if nothing's saved or it can't be read). */
 export const readCoverSwap = (): boolean => readSwitch(COVER_SWAP_STORE, DEFAULT_SWAP);
-/** The landing page's cover in the middle on upright screens, as saved in this browser (on, likewise). */
+/** The landing page's cover in the middle on upright screens, as saved in this browser (off, if nothing's saved). */
 export const readCoverMiddle = (): boolean => readSwitch(COVER_MIDDLE_STORE, DEFAULT_MIDDLE);
 
 const listeners = new Set<() => void>();

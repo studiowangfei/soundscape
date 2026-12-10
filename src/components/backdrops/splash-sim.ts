@@ -1,14 +1,16 @@
-import { dryAt, fadeAt, lobeOf, pourAt, runOff, type SplashTune } from "./splash";
+import { dryAt, fadeAt, keepAt, lastAt, lastColumns, lastCount, lobeOf, pourAt, pourDepth, pourStreams, pourStreamsAt, runOff, slowAt, type SplashTune } from "./splash";
 
 /**
  * The splash's water, simulated (docs/plans/2026-12-07-splash-design.md; the user, 2026-12-07: "the water coming down
  * doesn't look realistic at all"). A film of water on the glass, on a grid of a few CSS px a cell, worked out on the GPU
  * (WebGL2, half-float textures) and drawn over the whole window:
  *
- * - Water pours in along the top for a moment, unevenly, and runs down under gravity. Thin water drags on the glass far
- *   more than thick water (it runs at about g·h²/K), so the front piles up into a ridge, speeds up where it's thicker and
- *   draws out into fingers; the glass holds water back more in some places than others (patches about `lobe` px
- *   across), so no two fingers run alike. Water spreads a little from thick to thin.
+ * - Water pours in along the top for a moment, unevenly, then dies down to streams, many thin ones and a few wide ones
+ *   (the plan: splash.ts runOff, pourStreams),
+ *   and runs down under gravity. Thin water drags on the glass far more than thick water (it runs at about g·h²/K), so
+ *   the front piles up into a ridge, speeds up where it's thicker and draws out into fingers, and the last streams come
+ *   down slowly; the glass holds water back more in some places than others (patches about `lobe` px across), so no
+ *   two fingers run alike. Water spreads a little from thick to thin.
  * - Water too thin to run stays where it is, unseen, and dries away towards the end (no beads: the user, 2026-12-07,
  *   "remove the water bubbling after the water down").
  * - Drawn: the scene behind the glass bent through the water's surface: its slope (the front a rounded lens; the surges
@@ -32,6 +34,9 @@ export type WaterSim = {
   duration: number;
   dispose: () => void;
 };
+
+/** The deepest a stream pours, a share of the pour's depth (its last ones: STREAMS.lastD), as the uFlow row holds it. */
+const FLOW_MAX = 1.5;
 
 /** The simulation's step, s (24 a frame at 60 Hz). */
 const DT = 1 / 1440;
@@ -64,7 +69,9 @@ precision highp float;
 uniform sampler2D uS;
 uniform sampler2D uHeld;
 uniform vec2 uN;
-uniform float uDt, uCell, uG, uK, uP, uT, uPour, uHin, uVin, uUneven, uLobe, uSeed, uEvap, uVmax, uTen, uVisc, uDry;
+uniform sampler2D uFlow;
+uniform sampler2D uHold;
+uniform float uDt, uCell, uG, uK, uP, uT, uPour, uStreams, uPin, uSlow, uDeep, uHin, uVin, uUneven, uLobe, uSeed, uEvap, uVmax, uTen, uVisc, uDry;
 out vec4 o;
 ${NOISE}
 vec4 at(ivec2 c) { return texelFetch(uS, clamp(c, ivec2(0), ivec2(uN) - 1), 0); }
@@ -76,6 +83,8 @@ void main() {
   vec4 su = at(c + ivec2(0, -1));
   vec4 sd = at(c + ivec2(0, 1));
   vec2 pos = gl_FragCoord.xy * uCell; // CSS px
+  // How much the glass holds it back along the last streams' paths (uHold, a row) as they linger.
+  float slow = uSlow * texelFetch(uHold, ivec2(c.x, 0), 0).r;
   // Water carried across the cell's sides at the speed of the cell it leaves, its momentum with it (so none is made or
   // lost, slow thin water isn't dragged along by fast water beside it, and water arriving on dry glass arrives moving).
   // Walls at the sides; it runs off at the foot.
@@ -93,9 +102,14 @@ void main() {
   vec2 mR = oR * V0 + iR * Vr, mL = iL * Vl + oL * V0, mD = oD * V0 + iD * Vd, mU = iU * Vu + oU * V0;
   float k0 = uDt / uCell;
   // and it evens out a little (surface tension: no ripples a cell wide), more so where it's thick, its momentum with it.
-  float ten = uTen * min(h, 1.0);
-  float hn = max(0.0, h - k0 * (fR - fL + fD - fU) + ten * (sl.x + sr.x + su.x + sd.x - 4.0 * h));
-  vec2 mom = h * V0 - k0 * (mR - mL + mD - mU) + ten * (sl.x * Vl + sr.x * Vr + su.x * Vu + sd.x * Vd - 4.0 * h * V0);
+  // Once it dies down (uPin), water's sides hold where they meet the thin film beside them: streams keep to themselves
+  // and stay narrow, as on a window, rather than creeping sideways over the wet glass (they spread from 8 px to about 40).
+  float pinL = 1.0 - uPin * 0.85 * (1.0 - smoothstep(0.15, 0.5, min(h, sl.x)));
+  float pinR = 1.0 - uPin * 0.85 * (1.0 - smoothstep(0.15, 0.5, min(h, sr.x)));
+  // (held back, it spreads no faster than it runs: a lingering stream keeps its shape)
+  float ten = uTen * min(h, 1.0) / (1.0 + slow);
+  float hn = max(0.0, h - k0 * (fR - fL + fD - fU) + ten * (pinL * (sl.x - h) + pinR * (sr.x - h) + su.x + sd.x - 2.0 * h));
+  vec2 mom = h * V0 - k0 * (mR - mL + mD - mU) + ten * (pinL * (sl.x * Vl - h * V0) + pinR * (sr.x * Vr - h * V0) + su.x * Vu + sd.x * Vd - 2.0 * h * V0);
   // Its velocity, pulled down by gravity, pushed from thick to thin, and held back by the glass: thin water hardly
   // moves, thick water runs (at about g h^2 / K), more slowly over the patches that hold it.
   vec2 vel = hn > 1e-4 ? mom / hn : vec2(0.0);
@@ -106,11 +120,13 @@ void main() {
   vn /= hw;
   vel += uVisc * vn * step(1e-4, hn);
   vel.y += uG * uDt;
-  vel -= uP * vec2(sr.x - sl.x, sd.x - su.x) / (2.0 * uCell) * uDt;
+  vel -= uP * vec2(pinR * (sr.x - h) + pinL * (h - sl.x), sd.x - su.x) / (2.0 * uCell) * uDt;
   float held = texelFetch(uHeld, c, 0).r;
   float k = uK * (1.0 + uUneven * 1.6 * (held - 0.45));
   // Dry glass holds the water's edge back, more on some patches than others: the front fingers.
   k *= 1.0 + (1.0 - s0.w) * uUneven * uDry * smoothstep(0.3, 0.75, held);
+  // The last streams, pouring alone, are held back more and more along their paths: they creep and linger.
+  k *= 1.0 + slow;
   float he = max(hn, 0.03);
   vel /= 1.0 + max(k, 0.1 * uK) * uDt / (he * he);
   float sp = length(vel);
@@ -120,8 +136,13 @@ void main() {
     float n = fbm(vec2(pos.x / uLobe + uSeed * 3.1, uT * 1.6));
     // in irregular surges, out of step across the width: they run down as rolling waves, broken up
     float surge = smoothstep(0.25, 0.8, fbm(vec2(pos.x / (uLobe * 0.6) + uSeed * 2.3, uT * 7.0)));
-    hn = mix(hn, uHin * max(0.2, 1.0 + uUneven * 1.5 * (n - 0.5)) * (0.65 + 0.7 * surge), uPour);
-    vel.y = max(vel.y, uVin * uPour);
+    // As it dies down, only where its streams still pour (uFlow, a row: each stream's depth in it over FLOW_MAX, 0
+    // between them), and less deep. (It once blended towards the full pour by how much was still pouring: every step, so the sheet stayed
+    // full until the pour stopped, and then all of it ran off at once.)
+    float d = uStreams > 0.5 ? ${FLOW_MAX.toFixed(2)} * texelFetch(uFlow, ivec2(c.x, 0), 0).r : 1.0;
+    float m = step(0.002, d);
+    hn = mix(hn, uHin * uDeep * d * max(0.2, 1.0 + uUneven * 1.5 * (n - 0.5)) * (0.65 + 0.7 * surge), m);
+    vel.y = max(vel.y, uVin * uDeep * d * m);
   }
   // Water too thin to run dries away towards the end.
   if (hn < 0.3) hn = max(0.0, hn - uEvap * uDt * (0.4 + 0.6 * noise(pos / 23.0 + uSeed)));
@@ -201,14 +222,17 @@ uniform sampler2D uS;
 uniform sampler2D uTex;
 uniform sampler2D uDet;
 uniform sampler2D uSw;
+uniform sampler2D uHold;
 uniform vec2 uRes, uSim;
 uniform vec4 uScene;
-uniform float uT, uBend, uHi, uFoam, uCell, uSeed, uFade, uMaxLod, uDebug, uAir, uU, uSize;
+uniform float uT, uBend, uHi, uFoam, uCell, uSeed, uFade, uMaxLod, uDebug, uAir, uU, uSize, uSlow;
 out vec4 o;
 // How much each part of the surface bends the scene: the surges in the simulated sheet, its swell, the waves running down.
 #define SURGE 8.0
 #define SWELL 0.035
 #define ROLL 0.011
+// How much more a lingering stream's sides bend the scene (held back, it beads up).
+#define BEAD 1.5
 ${NOISE}
 vec4 S(vec2 p) { return texture(uS, p / uSim); }
 // The film's thickness as drawn: what's too thin to run isn't seen.
@@ -253,6 +277,11 @@ void main() {
   float sp = length(vel);
   // How fast it runs: window heights per crossing time.
   float su = sp / uU;
+  // How much the glass holds it back here (the last streams, lingering: uSlow along their paths, uHold). Its surface is
+  // drawn as it would run if it weren't held (it keeps its look as it creeps, rather than going smooth and unseen), and
+  // held, it beads up: rounder, it bends the scene more at its sides (below).
+  float held = uSlow * texture(uHold, vec2(p.x / uSim.x, 0.5)).r;
+  float sLook = su * (1.0 + held);
   // The thickness over a wider span: the surges in the sheet as they come down (the scene through them shifts and
   // swells), inside the sheet only, clear of the front (its edge is the rounded front above). It's made 8 times what it
   // is (SURGE) to show: on the front's slopes that drew the front a second time behind it (the user, 2026-12-08:
@@ -267,7 +296,7 @@ void main() {
   // A sheet of water is never still: a slow swell carried down with it, and waves running down it faster than the water
   // (their crests across the flow), wherever it's thick enough, more so as it runs. Measured against the crossing time,
   // not in px/s, so slower water isn't left still and unseen; smaller and gentler in a small window.
-  float waves = smoothstep(0.25, 1.0, h) * (0.45 + 0.55 * smoothstep(0.03, 0.4, su));
+  float waves = smoothstep(0.25, 1.0, h) * (0.45 + 0.55 * smoothstep(0.03, 0.4, sLook));
   vec2 Gw = vec2(0.0);
   if (waves > 0.0) {
     vec3 sw = carried(uSw, p, vel, 520.0 * uSize, 1.4, 0.2);
@@ -276,14 +305,14 @@ void main() {
   }
   // Where it runs thick and fast its surface is broken up, in rougher and calmer patches: the scene through it crumpled
   // into shards.
-  float rough = smoothstep(0.07, 1.15, su) * smoothstep(0.15, 0.9, h);
+  float rough = smoothstep(0.07, 1.15, sLook) * smoothstep(0.15, 0.9, h);
   vec2 Gd = vec2(0.0);
   if (rough > 0.0) {
     float patchy = smoothstep(0.3, 0.7, carried(uDet, p, vel, 1100.0, 1.6, 0.6).x);
     float amp = 0.45 * rough * min(h, 2.5) * (0.25 + 0.75 * patchy);
     Gd = amp * (carried(uDet, p, vel, 320.0, 2.0, 0.1).yz / 320.0 + 0.5 * carried(uDet, p, vel, 190.0, 3.0, 0.7).yz / 190.0);
   }
-  vec2 G = Gf + SURGE * Gb + Gw + Gd;
+  vec2 G = Gf * (1.0 + BEAD * min(1.0, held)) + SURGE * Gb + Gw + Gd;
   float slope = length(G);
   // (fading to the washed glass at the very end, if any is left)
   float water = smoothstep(0.01, 0.24, soft) * uFade;
@@ -317,8 +346,10 @@ void main() {
     float glint = max(0.0, pow(max(dot(nf, hv), 0.0), 140.0) - pow(hv.z, 140.0));
     bent += vec3(glint) * 1.2 * uHi * lit;
   }
-  // A faint veil where it's thick, and while it runs (light scattered in it, the room reflected).
-  bent = mix(bent, vec3(0.86, 0.89, 0.92), 0.04 * smoothstep(0.4, 2.0, h) + 0.03 * rough);
+  // A faint veil where it's thick, and while it runs (light scattered by the air in it): with Foam, as the air is (the
+  // user, 2026-12-09, Foam and Highlights at 0: "they look more white and not transparent enough… i want water to look
+  // mostly transparent and clear"; as it was from Foam 0.5).
+  bent = mix(bent, vec3(0.86, 0.89, 0.92), min(1.0, 2.0 * uFoam) * (0.04 * smoothstep(0.4, 2.0, h) + 0.03 * rough));
   float lum = dot(bent, vec3(0.299, 0.587, 0.114));
   bent = mix(bent, vec3(0.85, 0.88, 0.92) * (0.65 + 0.45 * lum), clamp(milk, 0.0, 0.5));
   vec3 col = mix(clear, bent, water);
@@ -331,7 +362,7 @@ void main() {
 export function createWaterSim(
   host: HTMLElement,
   scene: HTMLCanvasElement | HTMLImageElement,
-  opts: { seed: number; tune: SplashTune; sceneBox: () => { x: number; y: number; w: number; h: number }; debug?: { view?: boolean; ten?: number; visc?: number; dry?: number } },
+  opts: { seed: number; tune: SplashTune; sceneBox: () => { x: number; y: number; w: number; h: number }; debug?: { view?: boolean; ten?: number; visc?: number; dry?: number; pin?: number } },
 ): WaterSim | null {
   const W = host.clientWidth;
   const H = host.clientHeight;
@@ -452,6 +483,24 @@ export function createWaterSim(
   }
   const seed = (opts.seed % 1000) / 7.3;
   const heldTex = tex(NX, NY, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST);
+  // Where its streams pour as it dies down: a row, the stream's depth in it (a cell whose middle is in one), else 0.
+  const flowTex = tex(NX, 1, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.NEAREST);
+  const flow = new Uint8Array(NX);
+  const streams = pourStreams(W, opts.seed);
+  const lastN = lastCount(W);
+  // Where the glass holds the last streams back as they linger: a row, 255 along their paths, easing off 8 px beyond.
+  const holdTex = tex(NX, 1, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.LINEAR);
+  {
+    const row = new Uint8Array(NX);
+    const cols = lastColumns(streams, W, plan);
+    for (let i = 0; i < NX; i++) {
+      const x = (i + 0.5) * cell;
+      let v = 0;
+      for (const c of cols) v = Math.max(v, Math.min(1, Math.max(0, 1 - (Math.abs(x - c.x) - c.half) / 8)));
+      row[i] = Math.round(255 * v);
+    }
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NX, 1, gl.RED, gl.UNSIGNED_BYTE, row);
+  }
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo(heldTex));
   gl.viewport(0, 0, NX, NY);
   gl.useProgram(heldP.p);
@@ -499,6 +548,8 @@ export function createWaterSim(
   gl.uniform1f(sim.u("uSeed"), seed);
   gl.uniform1i(sim.u("uS"), 0);
   gl.uniform1i(sim.u("uHeld"), 2);
+  gl.uniform1i(sim.u("uFlow"), 4);
+  gl.uniform1i(sim.u("uHold"), 5);
   const dbg = opts.debug ?? {};
   gl.uniform1f(sim.u("uTen"), dbg.ten ?? 0.06);
   gl.uniform1f(sim.u("uVisc"), dbg.visc ?? 0.06);
@@ -516,10 +567,36 @@ export function createWaterSim(
   gl.uniform1f(sim.u("uDt"), dt);
   gl.uniform1f(sim.u("uVmax"), (0.65 * cell) / dt);
   const evap = 0.02 * Math.min(1, 1.5 / t.secs);
+  // The streams, drawn into their row: again every 1/120 s while it dies down.
+  let flowT = -Infinity;
+  const pourFlow = (pour: number) => {
+    flow.fill(0);
+    for (const s of pourStreamsAt(streams, W, pour, simT, keepAt(plan, simT, streams.length, lastN), lastAt(plan, simT))) {
+      const a = Math.max(0, Math.ceil((s.x - s.w / 2) / cell - 0.5));
+      const b = Math.min(NX - 1, Math.floor((s.x + s.w / 2) / cell - 0.5));
+      const v = Math.round((255 * s.d) / FLOW_MAX);
+      for (let i = a; i <= b; i++) flow[i] = Math.max(flow[i], v);
+    }
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, flowTex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NX, 1, gl.RED, gl.UNSIGNED_BYTE, flow);
+  };
   const step = () => {
+    const pour = pourAt(plan, simT);
+    const streaming = pour > 0 && pour < 1;
+    if (streaming && simT - flowT >= 1 / 120) {
+      flowT = simT;
+      pourFlow(pour);
+    }
     gl.uniform1f(sim.u("uT"), simT);
-    gl.uniform1f(sim.u("uPour"), pourAt(plan, simT));
+    gl.uniform1f(sim.u("uPour"), pour);
+    gl.uniform1f(sim.u("uStreams"), streaming ? 1 : 0);
+    gl.uniform1f(sim.u("uSlow"), t.linger * slowAt(plan, simT));
+    gl.uniform1f(sim.u("uPin"), (dbg.pin ?? 1) * Math.min(1, Math.max(0, (simT - plan.pourFull) / (0.1 * t.secs))));
+    gl.uniform1f(sim.u("uDeep"), pourDepth(pour));
     gl.uniform1f(sim.u("uEvap"), evap + dryAt(plan, simT));
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindTexture(gl.TEXTURE_2D, holdTex);
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, heldTex);
     gl.activeTexture(gl.TEXTURE0);
@@ -557,6 +634,9 @@ export function createWaterSim(
       gl.bindTexture(gl.TEXTURE_2D, swellTex);
       gl.uniform1i(draw.u("uDet"), 2);
       gl.uniform1i(draw.u("uSw"), 3);
+      gl.activeTexture(gl.TEXTURE5);
+      gl.bindTexture(gl.TEXTURE_2D, holdTex);
+      gl.uniform1i(draw.u("uHold"), 5);
       gl.uniform2f(draw.u("uRes"), W, H);
       gl.uniform2f(draw.u("uSim"), NX * cell, NY * cell);
       gl.uniform4f(draw.u("uScene"), b.x, b.y, b.w || 1, b.h || 1);
@@ -571,6 +651,7 @@ export function createWaterSim(
       gl.uniform1f(draw.u("uSeed"), seed);
       gl.uniform1f(draw.u("uMaxLod"), maxLod);
       gl.uniform1f(draw.u("uFade"), fadeAt(plan, simT));
+      gl.uniform1f(draw.u("uSlow"), t.linger * slowAt(plan, simT));
       // (air in the water while it pours hard)
       gl.uniform1f(draw.u("uAir"), Math.min(1, Math.max(0, (pourAt(plan, simT) - 1 / 3) * 1.5)));
       gl.uniform1f(draw.u("uDebug"), dbg.view ? 1 : 0);
