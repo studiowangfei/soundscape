@@ -29,7 +29,7 @@ import { clock } from "./youtube";
  * (the user's, 2026-12-02); all of it centred on the bar's middle (the Figma had the controls and the position bar 2px
  * lower, as in the bar; the user saw them sit low).
  */
-export function PreviewBar({ cover, coverDrift, preview, nav, links, onSkip, row: rowAsked = false }: { cover: string; coverDrift: number; preview?: { url: string; link: string }; nav?: Neighbours | null; links?: StreamLinks; onSkip?: (href: string, to: SongLink, dir: 1 | -1) => void; row?: boolean }) {
+export function PreviewBar({ cover, coverDrift, preview, nav, links, onSkip, row: rowAsked = false }: { cover: string; coverDrift: number; preview?: { url: string; link: string; source?: string }; nav?: Neighbours | null; links?: StreamLinks; onSkip?: (href: string, to: SongLink, dir: 1 | -1) => void; row?: boolean }) {
   const track = useSoundtrack();
   const roomy = useSyncExternalStore(onRoomChange, hasRoom, () => false);
   const row = rowAsked && roomy;
@@ -61,7 +61,7 @@ export function PreviewBar({ cover, coverDrift, preview, nav, links, onSkip, row
     >
       {filter}
       {preview ? (
-        <a href={preview.link} target="_blank" rel="noopener noreferrer" title="Open in Apple Music" className="relative shrink-0">
+        <a href={preview.link} target="_blank" rel="noopener noreferrer" title={preview.source === "spotify" ? "Open in Spotify" : "Open in Apple Music"} className="relative shrink-0">
           {art}
         </a>
       ) : (
