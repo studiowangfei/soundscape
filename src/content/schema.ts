@@ -97,8 +97,9 @@ export const EntrySchema = z
     // The song on YouTube Music (a video id, usually the artist's "- Topic" audio); with spotifyId and the preview's
     // store link, it's where the player's Spotify / Apple Music / YouTube Music icons go (generator/streams.ts).
     youtubeMusicId: z.string().regex(/^[A-Za-z0-9_-]{11}$/, "YouTube video id").nullable().optional(),
-    // An official 30-second preview clip (iTunes), streamed from the store; `link` is the store page it must credit.
-    preview: z.object({ url: httpUrl, source: z.literal("itunes"), link: httpUrl }).optional(),
+    // An official 30-second preview clip, streamed from the store; `link` is the store page it must credit.
+    // iTunes normally; Spotify when the track has no iTunes preview (e.g. Keith Jarrett, Encore from Sapporo).
+    preview: z.object({ url: httpUrl, source: z.enum(["itunes", "spotify"]), link: httpUrl }).optional(),
     cover: z
       .object({
         file: z.string().min(1),
