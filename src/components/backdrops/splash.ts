@@ -24,9 +24,9 @@ export const SPLASH_PARAMS: Param[] = [
   { key: "lobe", label: "Front's lobes", min: 0, max: 600, step: 10, value: 200, unit: "px", when: "on" },
   { key: "uneven", label: "Front's unevenness", min: 0, max: 1, step: 0.05, value: 0.5, when: "on" },
   { key: "bend", label: "Bending", min: 0, max: 12, step: 0.1, value: 5, when: "on" },
-  { key: "highlights", label: "Highlights", min: 0, max: 6, step: 0.05, value: 0.3, when: "on" },
+  { key: "highlights", label: "Highlights", min: 0, max: 6, step: 0.05, value: 0, when: "on" },
   { key: "foam", label: "Foam", min: 0, max: 1, step: 0.05, value: 0, when: "on" },
-  { key: "linger", label: "Last streams linger", min: 0, max: 8, step: 0.5, value: 5, when: "on" },
+  { key: "linger", label: "Last streams linger", min: 0, max: 8, step: 0.5, value: 4, when: "on" },
 ];
 
 export type SplashTune = {
