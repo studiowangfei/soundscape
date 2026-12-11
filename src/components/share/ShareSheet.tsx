@@ -4,26 +4,20 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { ShareImages } from "@/content/share-images";
-import { COARSE_QUERY, matches, PHONE_LAYOUT_QUERY } from "../env";
+import { matches, PHONE_LAYOUT_QUERY } from "../env";
 import { GlassEdge, useGlassSettingsOrSaved } from "../glass/Glass";
 import { fallbackFilter, fillColor, glassLook } from "../glass/settings";
 import { shareText, shareUrl, type ShareSubject } from "./share";
 import { SHARE_ICONS } from "./share-icons";
-import { linkHref, pictureMode, shownTargets, TARGET_LABEL, type Device, type TargetKey } from "./targets";
+import { COPIES_LINK, gridCells, linkHref, shownTargets, TARGET_LABEL, type Device, type TargetKey } from "./targets";
 
-/** The panel's width on wider screens, its corners (the sort menu's, Apple's Liquid Glass menu), and its gap from its
- *  button and least room from the window's edges, px. */
-const PANEL = { width: 320, radius: 32, gap: 8, margin: 8 };
+/** The panel's width on wider screens (five 64px columns, 4px apart, inside its 16px padding), its corners (the sort
+ *  menu's, Apple's Liquid Glass menu), and its gap from its button and least room from the window's edges, px. */
+const PANEL = { width: 368, radius: 32, gap: 8, margin: 8 };
 
 /** What the sheet needs to know about the browser it's in (targets.ts decides with it). */
 export function readDevice(): Device {
-  let canShareFiles = false;
-  try {
-    canShareFiles = !!navigator.canShare?.({ files: [new File([""], "probe.jpg", { type: "image/jpeg" })] });
-  } catch {
-    // No file sharing.
-  }
-  return { ua: navigator.userAgent, maxTouchPoints: navigator.maxTouchPoints ?? 0, coarse: matches(COARSE_QUERY), canShare: typeof navigator.share === "function", canShareFiles };
+  return { ua: navigator.userAgent, canShare: typeof navigator.share === "function" };
 }
 
 type Props = {
@@ -31,17 +25,18 @@ type Props = {
   subject: ShareSubject | null;
   /** The button it was opened from: on wider screens it grows out of it; focus goes back to it on closing. */
   anchor: HTMLElement | null;
-  /** The song's share pictures (content/share-images.ts): the one for posting is also the sheet's little cover. */
+  /** The song's share pictures (content/share-images.ts): the square one is the sheet's little cover. */
   images: ShareImages;
   onClose: () => void;
 };
 
 /**
- * The share sheet (docs/plans/2026-12-04-share-design.md): the song or card at the top, then sending a link (Copy link,
- * Messages, WhatsApp, Email) and posting (X, Facebook, Instagram, TikTok), and More… for the system's own sheet where
- * there is one. In the cards' glass, as the sort menu is: on wider screens a panel growing out of its button, on phones
- * a sheet coming up from the window's foot over a dim. Above an open card. Closes on a choice, Escape, or a press
- * anywhere else; focus goes into it and back to its button.
+ * The share sheet (docs/plans/2026-12-04-share-design.md): the song or card at the top, then two rows of five: sending a
+ * link (Copy link, Messages, WhatsApp), posting (X, Threads, Reddit, Facebook, Instagram, TikTok; Instagram and TikTok
+ * copy the link, as Copy link does), and last More… for the system's own sheet where there is one. In the cards' glass,
+ * as the sort menu is: on wider screens a panel growing out of its button, on phones a sheet coming up from the window's
+ * foot over a dim. Above an open card. Closes on a choice, Escape, or a press anywhere else; focus goes into it and back
+ * to its button.
  */
 export function ShareSheet(props: Props) {
   if (typeof document === "undefined") return null;
@@ -57,9 +52,8 @@ function Sheet({ subject, anchor, images, onClose }: Props & { subject: ShareSub
   const targets = shownTargets(device);
   const url = shareUrl(subject, location.origin);
   const text = shareText(subject);
-  const [copied, setCopied] = useState(false);
-  // Said in the header a moment after Instagram or TikTok on a computer.
-  const [note, setNote] = useState<string | null>(null);
+  // The target that just copied the link (Copy link, Instagram or TikTok): its label reads "Copied" for a moment.
+  const [copied, setCopied] = useState<TargetKey | null>(null);
   const [place, setPlace] = useState<{ left: number; top: number; origin: string } | null>(null);
   const closing = useRef(false);
   const close = () => {
@@ -87,21 +81,6 @@ function Sheet({ subject, anchor, images, onClose }: Props & { subject: ShareSub
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
   }, [anchor, phone]);
-
-  // The picture for posting (Instagram, TikTok), fetched as the sheet opens and never before (the sheet's little cover
-  // is the same file), so it's at hand when one is pressed: Safari only lets a share start straight from the press.
-  const picture = useRef<{ blob: Blob; file: File } | null>(null);
-  const pictureName = `${subject.song.title} – ${subject.song.artist}.jpg`.replace(/[/\\:*?"<>|]/g, "");
-  useEffect(() => {
-    let gone = false;
-    fetch(images.square)
-      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(`${r.status}`))))
-      .then((blob) => {
-        if (!gone) picture.current = { blob, file: new File([blob], pictureName, { type: "image/jpeg" }) };
-      })
-      .catch(() => {});
-    return () => void (gone = true);
-  }, [images.square, pictureName]);
 
   // Focus goes to the first target, and back to the button once it's closed.
   useEffect(() => {
@@ -140,71 +119,28 @@ function Sheet({ subject, anchor, images, onClose }: Props & { subject: ShareSub
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const copy = async () => {
+  const copy = async (k: TargetKey) => {
     try {
       await navigator.clipboard.writeText(url);
     } catch {
       copyByHand(url);
     }
-    setCopied(true);
+    setCopied(k);
     window.setTimeout(close, 1000);
   };
   const more = () => {
     navigator.share({ title: text, text, url }).catch(() => {}); // dismissed: fine
     close();
   };
-  // Instagram and TikTok take a picture, not a link. On phones and tablets that can share files, the system's sheet gets
-  // the picture, straight from the press (no waiting first, or Safari refuses), and the person picks Instagram (Story,
-  // Post, Message) or TikTok there; dismissing it leaves this sheet open. Refused, or the picture not here yet, or on a
-  // computer: it's saved instead, and the link copied, and the sheet says so (targets.ts pictureMode).
-  const sharePicture = () => {
-    const ready = picture.current;
-    if (pictureMode(device) === "system-sheet" && ready) {
-      navigator.share({ files: [ready.file] }).then(close, (e: unknown) => {
-        if ((e as { name?: string })?.name !== "AbortError") void saveAndCopy(copyLink());
-      });
-      return;
-    }
-    void saveAndCopy(copyLink()); // the copy started in the press itself, as Safari wants
-  };
-  /** The link onto the clipboard; whether it got there (Safari refuses one that doesn't come straight from a press). */
-  const copyLink = async (): Promise<boolean> => {
-    try {
-      await navigator.clipboard.writeText(url);
-      return true;
-    } catch {
-      return copyByHand(url);
-    }
-  };
-  /** Saves the picture, and says so, and that the link was copied only if it was (`copying`: copyLink, under way). */
-  const saveAndCopy = async (copying: Promise<boolean>) => {
-    try {
-      const ready = picture.current;
-      const blob: Blob = ready ? ready.blob : await fetch(images.square).then((r) => r.blob());
-      const href = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = href;
-      a.download = pictureName;
-      document.body.append(a);
-      a.click();
-      a.remove();
-      window.setTimeout(() => URL.revokeObjectURL(href), 10_000);
-    } catch {
-      // No picture to save; the link is still copied.
-    }
-    setNote((await copying) ? "Picture saved · link copied" : "Picture saved");
-    window.setTimeout(close, 1600);
-  };
-
   const target = (k: TargetKey): ReactNode => {
-    const label = k === "copy" && copied ? "Copied" : TARGET_LABEL[k];
-    if (k === "messages" || k === "whatsapp" || k === "email" || k === "x" || k === "facebook") {
-      const away = k === "x" || k === "facebook" || k === "whatsapp";
+    const label = copied === k ? "Copied" : TARGET_LABEL[k];
+    if (k === "messages" || k === "whatsapp" || k === "x" || k === "threads" || k === "reddit" || k === "facebook") {
+      const away = k !== "messages";
       return (
         <Target key={k} k={k} label={label} href={linkHref(k, text, url)} away={away} onClick={() => window.setTimeout(close, 0)} />
       );
     }
-    return <Target key={k} k={k} label={label} onClick={k === "copy" ? copy : k === "more" ? more : sharePicture} />;
+    return <Target key={k} k={k} label={label} onClick={COPIES_LINK.includes(k) ? () => void copy(k) : more} />;
   };
 
   const glassStyle = {
@@ -219,7 +155,7 @@ function Sheet({ subject, anchor, images, onClose }: Props & { subject: ShareSub
   const body = (
     <>
       <div className="flex items-center gap-3 px-2 pt-1 pb-4">
-        {/* eslint-disable-next-line @next/next/no-img-element -- a little cover, the picture for posting (fetched for it anyway) */}
+        {/* eslint-disable-next-line @next/next/no-img-element -- a little cover, the song's square share picture */}
         <img src={images.square} alt="" className="size-12 shrink-0 rounded-lg object-cover" />
         <div className="min-w-0">
           {subject.card ? (
@@ -227,21 +163,13 @@ function Sheet({ subject, anchor, images, onClose }: Props & { subject: ShareSub
           ) : (
             <p className="truncate text-[15px] leading-[18px] text-white">{subject.song.title}</p>
           )}
-          <p aria-live="polite" className={`mt-0.5 truncate text-[13px] leading-4 ${note ? "text-white/90" : "text-white/60"}`}>
-            {note ?? (subject.card ? `${subject.song.title} – ${subject.song.artist}` : subject.song.artist)}
+          <p className="mt-0.5 truncate text-[13px] leading-4 text-white/60">
+            {subject.card ? `${subject.song.title} – ${subject.song.artist}` : subject.song.artist}
           </p>
         </div>
       </div>
-      <div className="grid grid-cols-4 gap-x-1 gap-y-3 border-t border-white/10 pt-4">
-        {targets.send.map(target)}
-        {targets.send.length < 4 && <span aria-hidden />}
-        {targets.post.map(target)}
-        {targets.more && (
-          <>
-            <span aria-hidden className="col-span-3" />
-            {target("more")}
-          </>
-        )}
+      <div className="grid grid-cols-5 gap-x-1 gap-y-3 border-t border-white/10 pt-4">
+        {gridCells(targets).map(target)}
       </div>
       <GlassEdge look={look} />
     </>
@@ -296,16 +224,24 @@ function Sheet({ subject, anchor, images, onClose }: Props & { subject: ShareSub
   );
 }
 
-/** One target: its glyph in a circle, its name under it; a link (`href`, a new tab when `away`) or a button. */
+/** One target: its glyph in a circle, its name under it; a link (`href`, a new tab when `away`) or a button. On a very
+ *  narrow phone (columns under 52px) the circle shrinks to its column and a long name is cut short. */
 function Target({ k, label, href, away, onClick }: { k: TargetKey; label: string; href?: string; away?: boolean; onClick: () => void }) {
+  const icon = SHARE_ICONS[k];
   const inner = (
     <>
-      <span className="grid size-[52px] place-items-center rounded-full bg-white/10 ring-1 ring-white/15 ring-inset transition-colors group-hover:bg-white/[0.18] group-focus-visible:bg-white/[0.18]">
-        <svg viewBox="0 0 256 256" className="size-6" fill="currentColor" aria-hidden>
-          <path d={SHARE_ICONS[k]} />
-        </svg>
+      <span className="grid aspect-square w-full max-w-[52px] place-items-center rounded-full bg-white/10 ring-1 ring-white/15 ring-inset transition-colors group-hover:bg-white/[0.18] group-focus-visible:bg-white/[0.18]">
+        {typeof icon === "string" ? (
+          <svg viewBox="0 0 256 256" className="size-6" fill="currentColor" aria-hidden>
+            <path d={icon} />
+          </svg>
+        ) : (
+          <svg viewBox="0 0 256 256" className="size-6" fill="none" stroke="currentColor" strokeWidth={16} strokeLinejoin="round" aria-hidden>
+            <path d={icon.stroke} />
+          </svg>
+        )}
       </span>
-      <span aria-live={k === "copy" ? "polite" : undefined} className="text-[12px] leading-4 whitespace-nowrap text-white/70">
+      <span aria-live={COPIES_LINK.includes(k) ? "polite" : undefined} className="max-w-full truncate text-[12px] leading-4 text-white/70">
         {label}
       </span>
     </>
