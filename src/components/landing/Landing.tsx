@@ -31,7 +31,7 @@ import { useTypeface } from "../useTypeface";
 import { useBarGlassTune, useIconsTune } from "../GlassIcon";
 import { iconBox, LANDING_FOCUS_KEY, LANDING_FOG_SPECS, landingScene, musicSong, pairShown, searchBarLook, sessionGet, sessionSet, useLandingSettings, wheelSettings, type Shown } from "./settings";
 import { SongWheel, type WheelHandle } from "./SongWheel";
-import { landingOrder, reshuffleVisit, shuffleSongs, SORT_STORE, sortSongs, visitOrder, type SortKey } from "./sort";
+import { landingOrder, reshuffleVisit, saveVisitSort, shuffleSongs, sortSongs, visitOrder, type SortKey } from "./sort";
 import { useWheelLayout } from "./useWheelLayout";
 import { prefetchRows } from "./wheel";
 
@@ -63,7 +63,7 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
   const icons = useIconsTune();
   const barGlass = useBarGlassTune();
   // The catalogue shuffled for this visit (the Shuffled order), and the wheel's songs in the order chosen in the sort
-  // menu (remembered in this browser); every index below is into them.
+  // menu (kept for the visit: a new one starts Shuffled); every index below is into them.
   const [shuffled, setShuffled] = useState(catalogue);
   const [sort, setSort] = useState<SortKey>("default");
   // Each new order chosen (a sort, or Shuffled again), so the wheel comes up afresh on the same song (rather than rolling
@@ -112,7 +112,7 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
   const heading = aim ?? rest;
 
   useLayoutEffect(() => {
-    // The order, the shuffle and the start position are only known after mount (localStorage and sessionStorage), and
+    // The order, the shuffle and the start position are only known after mount (sessionStorage: the visit's), and
     // together, so the wheel comes up already in order: before the page is first drawn (a layout effect), so back from
     // a song its rows set off sweeping in at once, not a frame or two on, when the fog's next frames may be drawing.
     const { sort: order, seed } = visitOrder();
@@ -166,11 +166,7 @@ export function Landing({ songs: catalogue }: { songs: LandingSong[] }) {
     setArrived(null);
     setRested(null);
     setShown((s) => s && { ...s, i: at(s.i) });
-    try {
-      localStorage.setItem(SORT_STORE, next);
-    } catch {
-      // Not remembered; fine.
-    }
+    saveVisitSort(next);
   };
 
   // The background moves to the song the wheel is heading for, song and cover together: its cover loads and its fog is

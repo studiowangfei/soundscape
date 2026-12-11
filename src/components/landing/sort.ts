@@ -13,7 +13,11 @@ export const SORTS: { key: SortKey; label: string; detail?: string }[] = [
   { key: "title", label: "Alphabetical", detail: "A to Z" },
 ];
 
-/** Remembered in this browser, like a sort order on iOS and macOS. */
+/**
+ * The session key for the sort chosen: kept for the visit, as its shuffle is (the landing page and a song page's previous
+ * and next keep to it), and a new visit starts Shuffled (the user's, 2026-12-11). Until then it was remembered in the
+ * browser (localStorage, the same key), which visitOrder clears.
+ */
 export const SORT_STORE = "soundscape.landing.sort";
 
 /** The session key for the seed of the Shuffled order's shuffle: a new order each visit, kept while you come and go. */
@@ -33,6 +37,15 @@ export function sortSongs<T extends { title: string; year: number | null }>(song
   const byTitle = (a: T, b: T) => collator.compare(a.title, b.title);
   const byYear = (a: T, b: T) => (a.year ?? Infinity) - (b.year ?? Infinity) || byTitle(a, b);
   return [...songs].sort(key === "year" ? byYear : byTitle);
+}
+
+/** A sort chosen: kept for the rest of the visit (browser only; the storage is passed in tests). */
+export function saveVisitSort(key: SortKey, session: Storage = globalThis.sessionStorage) {
+  try {
+    session.setItem(SORT_STORE, key);
+  } catch {
+    // Not remembered: this page alone has it.
+  }
 }
 
 /** A new shuffle seed (a 32-bit integer), as text for sessionStorage. */
@@ -81,16 +94,22 @@ export function landingOrder<T extends { title: string; year: number | null }>(s
 }
 
 /**
- * This visit's order, as any page reads it (browser only; the storages are passed in tests): the sort chosen, remembered
- * in this browser (else Shuffled), and the visit's shuffle seed, made now if this is the visit's first page, so that the
- * pages after it (the landing page, other songs) all keep to the same order.
+ * This visit's order, as any page reads it (browser only; the storages are passed in tests): the sort chosen this visit
+ * (else Shuffled), and the visit's shuffle seed, made now if this is the visit's first page, so that the pages after it
+ * (the landing page, other songs) all keep to the same order. A sort remembered in the browser before 2026-12-11
+ * (`local`) is cleared, unused.
  */
-export function visitOrder(local: Storage = globalThis.localStorage, session: Storage = globalThis.sessionStorage): { sort: SortKey; seed: string } {
+export function visitOrder(session: Storage = globalThis.sessionStorage, local: Storage = globalThis.localStorage): { sort: SortKey; seed: string } {
   let saved: unknown = null;
   try {
-    saved = local.getItem(SORT_STORE);
+    saved = session.getItem(SORT_STORE);
   } catch {
     // Blocked storage: the default order.
+  }
+  try {
+    local.removeItem(SORT_STORE);
+  } catch {
+    // Blocked storage: nothing kept there either.
   }
   let seed: string | null = null;
   try {
