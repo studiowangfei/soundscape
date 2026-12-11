@@ -238,7 +238,12 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {}, shar
   // page-enter).
   const outShift = out === "song" && outDir ? { translate: `0 ${-outDir * 8}px` } : undefined;
   // (Quicker back to all songs with the title flying: BACK_EXIT.)
-  const fade = `transition-[opacity,translate] ${out === "landing" && titleFlight.move === "fly" ? "duration-[100ms]" : "duration-[180ms]"} ease-out`;
+  const fadeMs = out === "landing" && titleFlight.move === "fly" ? "duration-[100ms]" : "duration-[180ms]";
+  const fade = `transition-[opacity,translate] ${fadeMs} ease-out`;
+  // The cards and the player are glass, so they fade out by --page-fade (each applies it to itself: globals.css
+  // .page-faded), not by their wrapper's opacity: that cut their glass off from the page behind, and the frost dropped
+  // out as the fade began (the user saw the row of cards flash, 2026-12-10).
+  const glassFade = `transition-[translate,--page-fade] ${fadeMs} ease-out`;
   // Share: the share sheet (share/ShareSheet.tsx), for the song from the corner button, or for a card from its own (an
   // open card's source line: share/CardShareButton.tsx, through ShareContext).
   const [sharing, setSharing] = useState<{ subject: ShareSubject; anchor: HTMLElement } | null>(null);
@@ -341,7 +346,7 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {}, shar
         {/* The player stays put from song to song (no entrance coming from another song's page); its cover changes with
             the backdrop (PlayerCover). A finger wipes the fog behind it only after holding still (data-wipe-hold:
             backdrops/variants.tsx), as it's mostly controls. */}
-        <div data-wipe-hold className={`${fade} ${out === "landing" ? "opacity-0" : ""} px-page ${foot ? "order-4 pb-[max(24px,env(safe-area-inset-bottom))] phone:pb-[max(13px,env(safe-area-inset-bottom))]" : `order-1 mt-[45px] phone:mt-0 ${playerBelow ? "phone:order-4 phone:pb-[max(13px,env(safe-area-inset-bottom))]" : ""}`}`}>
+        <div data-wipe-hold className={`${glassFade} ${out === "landing" ? "[--page-fade:0]" : ""} px-page ${foot ? "order-4 pb-[max(24px,env(safe-area-inset-bottom))] phone:pb-[max(13px,env(safe-area-inset-bottom))]" : `order-1 mt-[45px] phone:mt-0 ${playerBelow ? "phone:order-4 phone:pb-[max(13px,env(safe-area-inset-bottom))]" : ""}`}`}>
           {/* With a centred title (Tune → Song page: title between, centred; or at the left, on phones), centred too. Its
               glass fades itself up (holdsGlass, PreviewBar's page-faded): this wrapper fading up cut it off from the page
               for the whole fade, and it snapped to glass as the fade ended (the user saw a flash, 2026-12-05). */}
@@ -359,7 +364,7 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {}, shar
           // above the player under them; with the player under them everywhere, 20px above it on wider screens. With the
           // player under them, the cards rise into place from only that gap below (--rise-from: globals.css glass-rise),
           // not from behind the player.
-          className={`${fade} ${out === "landing" ? "translate-y-1.5" : ""} ${out ? "opacity-0" : ""} order-3 ${foot ? "pb-5 [--rise-from:20px] phone:pb-[13px] phone:[--rise-from:13px]" : `sticky bottom-0 pb-[max(28px,env(safe-area-inset-bottom))] phone:static ${playerBelow ? "phone:pb-[13px] phone:[--rise-from:13px]" : "phone:pb-[max(13px,env(safe-area-inset-bottom))]"}`}`}
+          className={`${glassFade} ${out === "landing" ? "translate-y-1.5" : ""} ${out ? "[--page-fade:0]" : ""} order-3 ${foot ? "pb-5 [--rise-from:20px] phone:pb-[13px] phone:[--rise-from:13px]" : `sticky bottom-0 pb-[max(28px,env(safe-area-inset-bottom))] phone:static ${playerBelow ? "phone:pb-[13px] phone:[--rise-from:13px]" : "phone:pb-[max(13px,env(safe-area-inset-bottom))]"}`}`}
         />
       </div>
       <div className="order-2 min-h-10 flex-1 phone:order-1" />
