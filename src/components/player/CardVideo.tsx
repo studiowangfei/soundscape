@@ -126,7 +126,7 @@ export function CardVideo({ id, start, url, thumb, title, ref }: Props) {
     <div ref={frame} className={full ? "flex flex-col bg-black" : "shrink-0"}>
       {/* YouTube asks for at least 200×200: on narrow screens the frame stays 200 tall and the video letterboxes. Full
           screen, the video takes all the height the bar leaves. */}
-      <div className={`relative w-full bg-black ${full ? "min-h-0 flex-1" : "aspect-video min-h-[200px]"}`}>
+      <div data-video-frame={full ? undefined : ""} className={`relative w-full bg-black ${full ? "min-h-0 flex-1" : "aspect-video min-h-[200px]"}`}>
         {state === "blocked" ? (
           <a href={url} target="_blank" rel="noopener noreferrer" className="group absolute inset-0 block" aria-label={`Watch on YouTube: ${title}`}>
             {/* eslint-disable-next-line @next/next/no-img-element -- remote thumbnail */}
