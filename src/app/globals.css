@@ -21,6 +21,12 @@
   @media (max-height: 500px) { @slot; }
 }
 
+/* Focus given back quietly (components/focus-return.ts): an open card's tile, or the share sheet's button, once what it
+   opened with a click or tap is closed (Escape included) shows no focus ring; opened from the keyboard, it keeps one.
+   keyfocus: focus-visible for an element's own focus look, except when given back quietly. */
+@custom-variant keyfocus (&:focus-visible:not([data-quiet-focus]));
+[data-quiet-focus]:focus-visible { outline: none; }
+
 :root {
   --background: #0d0b0a;
   --foreground: #f3eee8;
@@ -137,6 +143,9 @@ html { overscroll-behavior-x: none; }
    the card itself would cut its glass off from the page behind (a backdrop root), and the frost would drop out. */
 .glass-shadow > .glass, .glass-shadow > .glass-ring { opacity: var(--card-fade, 1); }
 .glass-shadow > .glass-edge { opacity: calc(0.8 * var(--card-fade, 1)); transition: none; }
+/* The open card on a layer of its own, so moving it (growing out of its tile, sliding to the next card) moves the layer
+   rather than repainting the card every frame (a swipe: 66 repaints → 13; its text as sharp, 2026-12-16). */
+[data-card-dialog] .glass-shadow { will-change: transform; }
 
 /* A card's hover: it lifts a little, its fill and rim light brighten. All transitions over --hover-ms (Tune → Glass:
    Hover transition), so on and off are smooth. Only where there is hover (a mouse or trackpad): on touch screens a
@@ -461,6 +470,9 @@ html { overscroll-behavior-x: none; }
   animation: subtle-zoom 20s ease-in-out -4s infinite alternate;
   transform-origin: 50% 35%;
 }
+/* A card open over the page: the backdrop holds still behind it, and goes on from there once it closes
+   (backdrops/fog-clock.ts; its blur needn't be drawn again every frame). */
+html[data-fog-paused] :is(.animate-subtle-zoom, .animate-slow-zoom, .animate-breathe) { animation-play-state: paused; }
 @media (orientation: landscape) and (min-width: 640px) {
   .animate-subtle-zoom { transform-origin: calc(100% - min(92lvh, 52vw) / 2) 50%; }
   /* A song page's cover centred in the window (Tune → Song page → Cover; art.ts coverFrame): its middle is the window's. */
@@ -477,19 +489,20 @@ html { overscroll-behavior-x: none; }
   .animate-slow-zoom, .animate-subtle-zoom, .animate-breathe { animation: none; }
 }
 
-/* The open card's stage (cards/CardDetail.tsx): centred in the window with 16 px round it; on phones held upright, 8 px
-   in from the sides and clear of the notch and the home indicator. */
+/* The open card's stage (cards/CardDetail.tsx): centred in the window, 16 px in from the sides, with the margin above
+   and below that Tune → Cards sets (CardDetail sets --open-margin-wide/-phone from cards/open-card.ts); on phones held
+   upright, 8 px in from the sides and that margin past the notch and the home indicator (16 px at the least). */
 .card-stage {
-  --stage-t: 1rem;
-  --stage-b: 1rem;
+  --stage-t: var(--open-margin-wide);
+  --stage-b: var(--open-margin-wide);
   --stage-x: 1rem;
   padding: var(--stage-t) var(--stage-x) var(--stage-b);
   align-items: center;
 }
 @media (max-width: 639px) {
   .card-stage {
-    --stage-t: max(1rem, calc(env(safe-area-inset-top) + 0.5rem));
-    --stage-b: max(1rem, calc(env(safe-area-inset-bottom) + 0.5rem));
+    --stage-t: max(1rem, calc(env(safe-area-inset-top) + var(--open-margin-phone)));
+    --stage-b: max(1rem, calc(env(safe-area-inset-bottom) + var(--open-margin-phone)));
     --stage-x: 0.5rem;
   }
 }
@@ -497,6 +510,20 @@ html { overscroll-behavior-x: none; }
   max-height: calc(100dvh - var(--stage-t) - var(--stage-b));
   /* The design's height for the card's kind (CardDetail sets it). */
   min-height: min(var(--card-min-h, 476px), calc(100dvh - var(--stage-t) - var(--stage-b)));
+}
+/* The open card's scrolling content fades out under what's pinned above it (its label, a poster or video) and over its
+   pinned source line, by as much as it's scrolled from each edge (up to 24 px; CardDetail sets --fade-top/-bottom and
+   data-fading while either is on). */
+/* On a short window (a phone held sideways) a video card's frame is capped so the whole picture shows, clear of the
+   bottom fade, as the card opens: the most room the scrolling part can have (the window less the margins and the pinned
+   parts, which CardDetail measures as --card-pinned) less the fade's 24 px. YouTube letterboxes the video in it; never
+   under YouTube's 200 px (the frame's own min-height wins). Taller windows never reach the cap. */
+.card-scroll [data-video-frame] {
+  max-height: calc(100dvh - var(--stage-t) - var(--stage-b) - var(--card-pinned, 0px) - 24px);
+}
+.card-scroll[data-fading] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-top, 0px), #000 calc(100% - var(--fade-bottom, 0px)), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-top, 0px), #000 calc(100% - var(--fade-bottom, 0px)), transparent 100%);
 }
 
 /* Back from a song with its title flying back into the wheel (components/TitleFlight.tsx): the wheel's centred title
