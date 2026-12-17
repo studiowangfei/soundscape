@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { memo, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import type { EntryCard } from "@/content/schema";
 import { GlassEdge, useGlass } from "../glass/Glass";
 import { Attribution } from "./Attribution";
@@ -152,19 +152,20 @@ export function RowTileFace({ card, short = false }: { card: RowCard; short?: bo
 const SNAP = { first: "snap-start", middle: "snap-start phone:snap-center", last: "snap-start phone:snap-end" } as const;
 export type Snap = keyof typeof SNAP;
 
-type Props = { card: RowCard; index: number; delay?: number; snap?: Snap; short?: boolean; hidden: boolean; onOpen: (tile: HTMLElement) => void };
+type Props = { card: RowCard; index: number; delay?: number; snap?: Snap; short?: boolean; hidden: boolean; onOpen: (id: string, tile: HTMLElement) => void };
 
 /**
  * A glass card in the row. It rises into place on load, lifts on hover (CSS transitions, so smooth both ways) and,
  * clicked, hands its spot to the open card (CardDetail grows out of it) and hides until that card has shrunk back.
- * `short`: on phones, the short variant (Tune → Cards), 182 tall.
+ * `short`: on phones, the short variant (Tune → Cards), 182 tall. Drawn again only when its own props change (memo):
+ * a card opening, or the row moving on to the next, re-rendered every tile just as the move began.
  */
-export function CardTile({ card, index, delay = 0, snap = "first", short = false, hidden, onOpen }: Props) {
+export const CardTile = memo(function CardTile({ card, index, delay = 0, snap = "first", short = false, hidden, onOpen }: Props) {
   const { attach, style, filter, look, frostTo } = useGlass("card");
   return (
     <button
       ref={attach}
-      onClick={(e) => onOpen(e.currentTarget)}
+      onClick={(e) => onOpen(card.id, e.currentTarget)}
       // Under a pointer (not a finger) the glass frosts over, and clears again when it leaves (Tune → Glass). Leaving the
       // page it fades by itself (page-faded: SongView's glassFade), so its glass keeps the page behind.
       onPointerEnter={(e) => e.pointerType !== "touch" && frostTo(look.hoverFrost)}
@@ -179,4 +180,4 @@ export function CardTile({ card, index, delay = 0, snap = "first", short = false
       <GlassEdge look={look} />
     </button>
   );
-}
+});

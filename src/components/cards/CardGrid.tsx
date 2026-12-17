@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CardDetail } from "./CardDetail";
 import { CardTile } from "./CardTile";
 import type { RowCard } from "./row";
 import type { MobileCard } from "./variants";
 import { wheelAction } from "../landing/wheel";
 import { useStage } from "../backdrops/Stage";
+import { holdFog } from "../backdrops/fog-clock";
+import { giveFocusBack, openedFromKeyboard } from "../focus-return";
 
 /** A tile's width plus the gap after it: one step along the row. */
 const STEP = 250 + 13;
@@ -27,16 +29,41 @@ export function CardGrid({ cards, slug, openOnArrival, mobile = "standard", clas
   const { entranceDelay } = useStage();
   const [delay] = useState(entranceDelay);
   // The open card, and the side it came in from when it was swiped to (0: opened from its tile), with where the last
-  // card was then (so the two keep a step apart). Each opening is its own CardDetail (`uid`).
-  const [opened, setOpened] = useState<{ id: string; uid: number; enter: -1 | 0 | 1; from: number } | null>(null);
+  // card was then (so the two keep a step apart) and how fast the swipe that moved on was going as it let go (`fling`,
+  // px/s: both set off at it; none for the arrow keys). Each opening is its own CardDetail (`uid`).
+  const [opened, setOpened] = useState<{ id: string; uid: number; enter: -1 | 0 | 1; from: number; fling?: number } | null>(null);
   // The cards on their way out, beside the one coming in (still the same CardDetail, so nothing redraws).
-  const [leaving, setLeaving] = useState<{ id: string; uid: number; enter: -1 | 0 | 1; dir: -1 | 1 }[]>([]);
+  const [leaving, setLeaving] = useState<{ id: string; uid: number; enter: -1 | 0 | 1; dir: -1 | 1; fling?: number }[]>([]);
   const uid = useRef(0);
   const openId = opened?.id ?? null;
   const at = cards.findIndex((c) => c.id === openId);
   const open = at >= 0 ? cards[at] : undefined;
   const row = useRef<HTMLDivElement>(null);
   const tiles = useRef(new Map<string, HTMLElement>());
+  // Whether the open card was opened from the keyboard: closing, its tile gets focus back with a ring only then.
+  const fromKeyboard = useRef(false);
+  // The tile a card that just closed goes back to.
+  const focusBack = useRef<HTMLElement | null>(null);
+
+  // A tile pressed: its card opens. The same function every render, so the tiles (memo) aren't drawn again for it.
+  const openTile = useCallback((id: string, el: HTMLElement) => {
+    tiles.current.set(id, el);
+    fromKeyboard.current = openedFromKeyboard();
+    setOpened({ id, uid: ++uid.current, enter: 0, from: 0 });
+  }, []);
+
+  // The fog behind holds still from a card starting to grow out of its tile until the last one is back in it, moving on
+  // from card to card included (backdrops/fog-clock.ts), and goes on from there. Before the first frame of the opening.
+  const cardUp = opened !== null || leaving.length > 0;
+  useLayoutEffect(() => (cardUp ? holdFog() : undefined), [cardUp]);
+
+  // A card closed: focus back to its tile once the tile shows again, in the commit that unhides it (a frame's wait, as
+  // before, could come first, and a hidden tile can't take focus: it went to the page instead).
+  useEffect(() => {
+    if (opened || !focusBack.current) return;
+    giveFocusBack(focusBack.current, fromKeyboard.current);
+    focusBack.current = null;
+  }, [opened]);
 
   useEffect(() => {
     const el = row.current;
@@ -63,6 +90,7 @@ export function CardGrid({ cards, slug, openOnArrival, mobile = "standard", clas
       const [r, t] = [el.getBoundingClientRect(), tile.getBoundingClientRect()];
       el.scrollBy({ left: t.left - r.left - (r.width - t.width) / 2, behavior: "instant" });
       tiles.current.set(openOnArrival, tile);
+      fromKeyboard.current = false;
       setOpened({ id: openOnArrival, uid: ++uid.current, enter: 0, from: 0 });
     }, () => {});
     return () => void (gone = true);
@@ -99,10 +127,7 @@ export function CardGrid({ cards, slug, openOnArrival, mobile = "standard", clas
             snap={i === 0 ? "first" : i === cards.length - 1 ? "last" : "middle"}
             short={short}
             hidden={card.id === openId}
-            onOpen={(el) => {
-              tiles.current.set(card.id, el);
-              setOpened({ id: card.id, uid: ++uid.current, enter: 0, from: 0 });
-            }}
+            onOpen={openTile}
           />
         ))}
       </div>
@@ -120,6 +145,7 @@ export function CardGrid({ cards, slug, openOnArrival, mobile = "standard", clas
               short={short}
               enter={o.enter}
               leaving={o.dir}
+              fling={o.fling}
               onGone={() => setLeaving((ls) => ls.filter((x) => x.uid !== o.uid))}
               onClosed={() => {}}
             />
@@ -133,12 +159,13 @@ export function CardGrid({ cards, slug, openOnArrival, mobile = "standard", clas
             short={short}
             enter={o.enter}
             from={o.from}
+            fling={o.fling}
             step={{
               prev: at > 0,
               next: at < cards.length - 1,
               // On to the card either side: its tile is brought into view in the row (behind the open card), so closing
               // goes back to it. This card stays on, on its way out beside the next one coming in (none, reduced motion).
-              go: (dir, from) => {
+              go: (dir, from, fling) => {
                 const to = cards[at + dir];
                 const el = row.current?.children[at + dir];
                 if (!to) return;
@@ -147,14 +174,13 @@ export function CardGrid({ cards, slug, openOnArrival, mobile = "standard", clas
                   const [r, t] = [row.current.getBoundingClientRect(), el.getBoundingClientRect()];
                   row.current.scrollBy({ left: t.left - r.left - (r.width - t.width) / 2, behavior: "instant" });
                 }
-                if (from !== undefined) setLeaving((ls) => [...ls, { id: o.id, uid: o.uid, enter: o.enter, dir }]);
-                setOpened({ id: to.id, uid: ++uid.current, enter: dir, from: from ?? 0 });
+                if (from !== undefined) setLeaving((ls) => [...ls, { id: o.id, uid: o.uid, enter: o.enter, dir, fling }]);
+                setOpened({ id: to.id, uid: ++uid.current, enter: dir, from: from ?? 0, fling });
               },
             }}
             onClosed={() => {
-              const el = tiles.current.get(o.id);
+              focusBack.current = tiles.current.get(o.id) ?? null;
               setOpened(null);
-              requestAnimationFrame(() => el?.focus({ preventScroll: true })); // once it's visible again
             }}
           />
         );

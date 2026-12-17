@@ -65,3 +65,56 @@ export class SidewaysWheel {
     return { go: dir };
   }
 }
+
+/**
+ * How quickly two cards let go of mid-swipe settle (rad/s): from rest, 90% of the way in 0.13 s, at rest by 0.31 s. As
+ * stiff as this so they pass the middle, both half faded, as quickly as the arrow keys' slide does (PAGER, CardDetail):
+ * at 15 they took twice as long over it, and the page behind flashed through (the user, 2026-12-16: only swipes did).
+ */
+const PAGER_OMEGA = 30;
+
+/**
+ * The spring two cards slide along on once a swipe lets them go (a finger, a trackpad's fingers; the user's choice,
+ * 2026-12-16: "carry finger speed"), `remaining` px short of where they come to rest (+: still to go rightwards), the
+ * swipe going `velocity` px/s as it let go (+: rightwards). They set off at that speed, so nothing jumps or stalls as
+ * the finger lifts: from rest if it was going back the other way, and no faster than they can go without passing
+ * where they come to rest (ω × remaining). Critically damped: no bounce. For motion's animate.
+ */
+export function pagerSpring(remaining: number, velocity: number) {
+  const toward = Math.sign(velocity) === Math.sign(remaining) ? Math.min(Math.abs(velocity), PAGER_OMEGA * Math.abs(remaining)) : 0;
+  return { type: "spring" as const, stiffness: PAGER_OMEGA ** 2, damping: 2 * PAGER_OMEGA, mass: 1, velocity: toward ? Math.sign(remaining) * toward : 0 };
+}
+
+/** How far an open card must be pulled down (px), by a finger or a trackpad's fingers, to put it away. */
+export const PULL_DISTANCE = 120;
+
+/**
+ * A trackpad's two-finger swipe down over the open card puts it away as a finger's drag down does (the user,
+ * 2026-12-16: "similar to how it works on mobile"): with the card's text scrolled right up (or nothing to scroll), the
+ * card follows the fingers down (`pull`: how far, px) and, once it has gone PULL_DISTANCE, closes (`close`); a pull that
+ * stops short is left where it stopped, and the card springs back once the wheel pauses. Back up again within the swipe
+ * takes the pull back (the text doesn't scroll meanwhile). A swipe is a pull or not from its first event that moves: one
+ * down (wheel deltaY < 0, scrolling up: the fingers going down with natural scrolling), mostly down, with the text at the
+ * top, or with the card still pulled (caught springing back, taken from where it is). So a swipe that scrolled the text
+ * up and ran on into the top stops there, its momentum included, as a sheet on a phone does. A mouse wheel never pulls
+ * (CardDetail only asks for a trackpad's). One per open card.
+ */
+export class PullWheel {
+  private s: { at: number; kind: "pull" | "other" | null; pull: number } = { at: -Infinity, kind: null, pull: 0 };
+
+  /**
+   * A wheel event: `dx`, `dy` its deltas, `top` whether the card's text is scrolled right up, `y` how far the card is
+   * pulled down now (px). null: not a pull (the text's to scroll, or a sideways swipe's).
+   */
+  wheel(dx: number, dy: number, now: number, top: boolean, y: number): { pull: number } | { close: true } | null {
+    const s = this.s;
+    if (now - s.at > SWIPE_GAP) Object.assign(s, { kind: null, pull: y });
+    s.at = now;
+    if (s.kind === null && (dx !== 0 || dy !== 0)) s.kind = Math.abs(dy) > Math.abs(dx) && (y > 0 || (top && dy < 0)) ? "pull" : "other";
+    if (s.kind !== "pull") return null;
+    s.pull = Math.max(0, s.pull - dy);
+    if (s.pull < PULL_DISTANCE) return { pull: s.pull };
+    s.kind = "other";
+    return { close: true };
+  }
+}

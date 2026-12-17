@@ -1,7 +1,7 @@
 "use client";
 
 import { animate, useMotionValue } from "motion/react";
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { EntryCard } from "@/content/schema";
 import { GlassEdge, useGlass, useGlassSettings } from "../glass/Glass";
@@ -11,13 +11,14 @@ import { Attribution, VisitorAttribution } from "./Attribution";
 import { cardMedia, RowTileFace } from "./CardTile";
 import { ROW_LABEL, TYPE_LABEL } from "./meta";
 import { flip, morphFrame, type Box, type Flip } from "./morph";
+import { edgeFades, openCardMargins, pinsMedia } from "./open-card";
 import { PosterStage } from "./PosterStage";
 import { isEntryCard, rowCardLabel, type RowCard, type VisitorCard } from "./row";
 import { DETAIL_BODY as BODY, DETAIL_HEADLINE as HEADLINE, DETAIL_LABEL as LABEL } from "./styles";
 import { keyStaysInForm, startsInField } from "./form";
 import { linkParts } from "./linkify";
 import { VisitorForm } from "./VisitorForm";
-import { pagerFade, pagerStep, SidewaysWheel, SWIPE_DISTANCE } from "./switch";
+import { pagerFade, pagerSpring, pagerStep, PULL_DISTANCE, PullWheel, SidewaysWheel, SWIPE_DISTANCE } from "./switch";
 import { wheelAction } from "../landing/wheel";
 import { CjkMedium } from "../CjkMedium";
 import { cardPath, songPath } from "../share/share";
@@ -36,7 +37,7 @@ type Props = {
   short?: boolean;
   /** The cards either side in the row, if there are any, and how to move to one: swiping the card sideways (a finger,
    * a trackpad) or the arrow keys move to them. */
-  step?: { prev: boolean; next: boolean; go: (dir: -1 | 1, from?: number) => void };
+  step?: { prev: boolean; next: boolean; go: (dir: -1 | 1, from?: number, fling?: number) => void };
   /** Arrived by a swipe from this side (1: from the right, -1: from the left): it slides in, rather than growing out of
    * its tile, and takes the last card's place in the history. */
   enter?: -1 | 0 | 1;
@@ -45,6 +46,9 @@ type Props = {
   /** On its way out as the next card (that way: 1, the next) comes in beside it; then `onGone`. */
   leaving?: -1 | 1;
   onGone?: () => void;
+  /** How fast the swipe that moved on was going as it let go (px/s, +: rightwards), the card coming in and the one
+   * going out both setting off at that speed (switch.ts pagerSpring); none for the arrow keys or a wheel's notch. */
+  fling?: number;
 };
 
 /** How tall the design draws each kind of open card, at the least (a card with more to say grows). */
@@ -52,10 +56,20 @@ type Props = {
 const minHeight = (card: RowCard, media: boolean) =>
   media ? 598 : card.type === "lyric" ? 458 : card.type === "comment" || card.type === "visitor" || card.type === "end" ? 470 : 476;
 
+// The open card's three parts: the label (or a poster or video) pinned at the top, the content scrolling between (faded
+// at its edges while there's more that way, globals.css .card-scroll), and the source line with Share pinned at the
+// foot. Together they keep
+// the design's spacing: 20 px from the label to the content (12 under the label, so scrolled text stops short of it,
+// and 8 above the content), 32 px from the content to the source line, 32 px under it.
+const HEAD = "shrink-0 px-8 pt-8 pb-3";
+const SCROLL = "card-scroll flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain *:shrink-0";
+const FOOT = "flex shrink-0 items-center gap-3 px-8 pt-2 pb-8";
+
 const OPEN = { type: "spring", stiffness: 260, damping: 30, mass: 1 } as const;
 const CLOSE = { type: "spring", stiffness: 340, damping: 36, mass: 1 } as const;
-// Moving to the next or previous card (switch.ts): the two cards along together, side by side, in one move; by touch,
-// from wherever the finger let go.
+// Moving to the next or previous card (switch.ts): the two cards along together, side by side, in one move. By the arrow
+// keys or a wheel's notch, this; a swipe let go (a finger, a trackpad) sets them off from wherever it left them at its
+// own speed (pagerSpring), the same for both, so they keep a step apart.
 const PAGER = { type: "tween", duration: 0.46, ease: [0.32, 0.72, 0, 1] } as const;
 const SPRING_BACK = { type: "spring", stiffness: 500, damping: 40 } as const;
 /** How fast a finger's sideways swipe must go (px/s), if not far enough (SWIPE_DISTANCE), to move to the next card. */
@@ -87,15 +101,18 @@ function holdPage() {
 /**
  * The expanded card: 600 wide and at least as tall as the design draws its kind, centred in the window above
  * everything (a portal on <body>), the whole page dimmed and blurred behind it; on phones, 8 px in from the sides
- * (globals.css .card-stage). It grows out of its tile and shrinks back into it (morph.ts): laid out in place, drawn
+ * (globals.css .card-stage). It keeps a margin above and below (Tune → Cards, open-card.ts, read as it opens); a card
+ * with more to say than fits keeps its label (or its poster or video) and its source line in place and scrolls the text
+ * between. It grows out of its tile and shrinks back into it (morph.ts): laid out in place, drawn
  * over the tile, and eased there, its glass one pane throughout (nothing cross-fades, so nothing flashes). The tile's
  * face fades out as the card's own content fades in. Swiped sideways (a finger, a trackpad), or with the arrow keys, it moves on to the
  * next or previous card in the row, as Tune → Card switch says (the row scrolls to its tile, so closing goes back there). Closes
  * on Escape, a click outside, the browser's Back (an open card is a step in the history, so Android's back and iOS's
- * swipe back close it rather than leave the song), or, by touch, dragging it down from the top of its content. The page
- * behind is out of reach meanwhile (inert).
+ * swipe back close it rather than leave the song), or pulling it down: by touch, by what's pinned (its label, picture
+ * or source line) or by its text scrolled right up; with a trackpad, a two-finger swipe down with its text scrolled
+ * right up. The page behind is out of reach meanwhile (inert).
  */
-export function CardDetail({ card, slug, tile, onClosed, short = false, step, enter = 0, from = 0, leaving, onGone }: Props) {
+export function CardDetail({ card, slug, tile, onClosed, short = false, step, enter = 0, from = 0, leaving, onGone, fling }: Props) {
   const glass = useGlass("expanded", { sync: true });
   const settings = useGlassSettings();
   const [revealed, setRevealed] = useState(false);
@@ -112,6 +129,26 @@ export function CardDetail({ card, slug, tile, onClosed, short = false, step, en
   const pane = useRef<HTMLDivElement | null>(null);
   const face = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
+  const scroll = useRef<HTMLDivElement | null>(null); // the part that scrolls, between what's pinned above and below
+  // A poster or video stays pinned over the scrolling text while that leaves the text room enough (open-card.ts
+  // pinsMedia); on a shorter window (a phone turned sideways) it scrolls with the text instead: then the part between
+  // the card's top and its source line scrolls as one (the same elements either way, so a playing video plays on).
+  const [mediaPinned, setMediaPinned] = useState(true);
+  const textScrolls = !media || mediaPinned;
+  const between = useRef<HTMLDivElement | null>(null);
+  const mediaBox = useRef<HTMLDivElement>(null);
+  const betweenScrolls = useCallback((node: HTMLDivElement | null) => {
+    between.current = node;
+    scroll.current = node;
+  }, []);
+  // The margins above and below, as Tune left them, read once as the card opens (Tune is out of reach while it's open).
+  const [margins] = useState(() => {
+    try {
+      return openCardMargins((key) => localStorage.getItem(key));
+    } catch {
+      return openCardMargins(() => null); // blocked storage: the defaults
+    }
+  });
   const overlay = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDivElement>(null);
   const video = useRef<{ pause(): void }>(null);
@@ -174,6 +211,43 @@ export function CardDetail({ card, slug, tile, onClosed, short = false, step, en
     return flip(box, { left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight });
   };
 
+  // The content fades out under what's pinned above and over the source line by as much as it's scrolled from each
+  // edge (open-card.ts edgeFades), kept up as it scrolls and as it or the card changes size (a window turned, a spoiler
+  // shown). No mask at all while it fits. And the pinned parts' height (--card-pinned), which caps a video's frame on a
+  // short window (globals.css), and whether a poster or video has room to stay pinned. Before the card's own
+  // measurement below, so it's measured as it will be drawn (pinned or not, the card's own box is the same).
+  useLayoutEffect(() => {
+    const el = scroll.current;
+    const box = content.current;
+    if (!el || !box) return;
+    const update = () => {
+      const f = edgeFades(el.scrollTop, el.scrollHeight, el.clientHeight);
+      el.style.setProperty("--fade-top", `${f.top}px`);
+      el.style.setProperty("--fade-bottom", `${f.bottom}px`);
+      el.toggleAttribute("data-fading", f.top > 0 || f.bottom > 0);
+    };
+    const resized = () => {
+      el.style.setProperty("--card-pinned", `${box.offsetHeight - el.offsetHeight}px`);
+      const mid = between.current;
+      const pic = mediaBox.current;
+      // Measured as drawn: scrolling with the text, a video's frame may be capped (globals.css), but only on a window
+      // too short to pin it anyway, so the answer holds once it's pinned.
+      if (mid && pic) setMediaPinned(pinsMedia(parseFloat(getComputedStyle(box).maxHeight), box.offsetHeight - mid.offsetHeight, pic.offsetHeight));
+      update();
+    };
+    resized();
+    el.addEventListener("scroll", update, { passive: true });
+    const sizes = new ResizeObserver(resized);
+    sizes.observe(box); // the window's size, through the card's
+    sizes.observe(el);
+    for (const child of Array.from(el.children)) sizes.observe(child);
+    return () => {
+      el.removeEventListener("scroll", update);
+      el.removeAttribute("data-fading");
+      sizes.disconnect();
+    };
+  }, [textScrolls]);
+
   // Open: measure where the card ends up, draw it over the tile before the first paint, then ease it into place. Or,
   // arriving from the card beside it, already open, off the side it comes from, sliding in.
   useLayoutEffect(() => {
@@ -190,7 +264,7 @@ export function CardDetail({ card, slug, tile, onClosed, short = false, step, en
       progress.set(1);
       if (!reducedMotion()) {
         dragX.set(from + enter * s);
-        controls = animate(dragX, 0, PAGER);
+        controls = animate(dragX, 0, fling === undefined ? PAGER : pagerSpring(-(from + enter * s), fling));
       }
       draw(1);
     } else {
@@ -222,14 +296,15 @@ export function CardDetail({ card, slug, tile, onClosed, short = false, step, en
   }, [onClosed, progress]);
 
   // On to the card beside it (`dir` 1: the next): the row moves on at once, and this card carries on out towards the
-  // other side (as `leaving`), from wherever a finger let it go, a step ahead of the next coming in beside it.
+  // other side (as `leaving`), from wherever a finger let it go, a step ahead of the next coming in beside it. `fling`:
+  // how fast the swipe was going as it let go (px/s), which both set off at.
   const moveOn = useCallback(
-    (dir: -1 | 1) => {
+    (dir: -1 | 1, fling?: number) => {
       if (closing.current || !step || !(dir > 0 ? step.next : step.prev)) return;
       closing.current = true;
       video.current?.pause();
       if (reducedMotion()) return step.go(dir);
-      step.go(dir, dragX.get());
+      step.go(dir, dragX.get(), fling);
     },
     [step, dragX],
   );
@@ -239,7 +314,8 @@ export function CardDetail({ card, slug, tile, onClosed, short = false, step, en
     if (!leaving || !pane.current) return;
     leavingRef.current = true;
     draw(progress.get());
-    const controls = animate(dragX, -leaving * pagerStep(pane.current.offsetWidth), { ...PAGER, onComplete: () => onGone?.() });
+    const to = -leaving * pagerStep(pane.current.offsetWidth);
+    const controls = animate(dragX, to, { ...(fling === undefined ? PAGER : pagerSpring(to - dragX.get(), fling)), onComplete: () => onGone?.() });
     return () => controls.stop();
     // Runs once, as it sets off.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -280,19 +356,23 @@ export function CardDetail({ card, slug, tile, onClosed, short = false, step, en
 
   // Touch: a sideways swipe moves to the next or previous card: the card follows the finger (with a little give and
   // no further at either end of the row) and, let go far or fast enough, slides away as the other slides in; else it
-  // springs back. And a drag down puts it away, like a sheet: from the top of its content (scrolled right up), a
-  // downward drag pulls the whole card; let go far or fast enough and it goes back into its tile, else it springs back.
+  // springs back. And a drag down puts it away, like a sheet: by what's pinned (the label, a poster, the source line),
+  // or by the content scrolled right up, a downward drag pulls the whole card; let go far or fast enough and it goes back into its tile,
+  // else it springs back.
   useEffect(() => {
     const el = pane.current;
-    const scroller = content.current;
+    const scroller = scroll.current;
     if (!el || !scroller) return;
-    let start: { x: number; y: number; top: boolean } | null = null;
+    let start: { x: number; y: number; top: boolean; pinned: boolean } | null = null;
     let mode: "pull" | "slide" | null = null;
     let samples: { t: number; v: number }[] = [];
     const onStart = (e: TouchEvent) => {
       const t = e.touches[0];
       // A touch in one of the end card's fields is the field's (moving its caret, scrolling its text).
-      start = !closing.current && e.touches.length === 1 && !startsInField(e.target) ? { x: t.clientX, y: t.clientY, top: scroller.scrollTop <= 0 } : null;
+      start =
+        !closing.current && e.touches.length === 1 && !startsInField(e.target)
+          ? { x: t.clientX, y: t.clientY, top: scroller.scrollTop <= 0, pinned: !scroller.contains(e.target as Node) }
+          : null;
       mode = null;
       samples = [];
     };
@@ -306,7 +386,7 @@ export function CardDetail({ card, slug, tile, onClosed, short = false, step, en
         if (Math.abs(dx) > Math.abs(dy) && step) {
           mode = "slide";
           dragX.stop();
-        } else if (dy > Math.abs(dx) && start.top && scroller.scrollTop <= 0) {
+        } else if (dy > Math.abs(dx) && (start.pinned || (start.top && scroller.scrollTop <= 0))) {
           mode = "pull";
           dragY.stop();
         } else {
@@ -321,22 +401,26 @@ export function CardDetail({ card, slug, tile, onClosed, short = false, step, en
       samples.push({ t: e.timeStamp, v });
       if (samples.length > 6) samples.shift();
     };
-    const onEnd = () => {
+    const onEnd = (e: TouchEvent) => {
       const was = mode;
       start = null;
       mode = null;
       if (!was) return;
-      const [a, b] = [samples[0], samples[samples.length - 1]];
-      const speed = a && b && b.t > a.t ? ((b.v - a.v) / (b.t - a.t)) * 1000 : 0; // px/s, downward or rightward
+      const pace = (list: typeof samples) => {
+        const [a, b] = [list[0], list[list.length - 1]];
+        return a && b && b.t > a.t ? ((b.v - a.v) / (b.t - a.t)) * 1000 : 0; // px/s, downward or rightward
+      };
+      const speed = pace(samples);
       if (was === "pull") {
-        if (dragY.get() > 120 || speed > 700) close();
+        if (dragY.get() > PULL_DISTANCE || speed > 700) close();
         else animate(dragY, 0, SPRING_BACK);
         return;
       }
       const dx = dragX.get();
       const dir = dx < 0 ? 1 : -1; // a swipe to the left moves on to the next card
       const far = Math.abs(dx) > SWIPE_DISTANCE || (Math.abs(speed) > SWIPE_SPEED && Math.sign(speed) === Math.sign(dx));
-      if (far && (dir > 0 ? step?.next : step?.prev)) moveOn(dir);
+      // The two cards set off at the finger's speed as it lifted: over its last moments (none if it had stopped).
+      if (far && (dir > 0 ? step?.next : step?.prev)) moveOn(dir, pace(samples.filter((s) => e.timeStamp - s.t < 80)));
       else animate(dragX, 0, SPRING_BACK);
     };
     const redraw = dragY.on("change", () => draw(progress.get()));
@@ -351,20 +435,52 @@ export function CardDetail({ card, slug, tile, onClosed, short = false, step, en
       el.removeEventListener("touchend", onEnd);
       el.removeEventListener("touchcancel", onEnd);
     };
-  }, [close, draw, dragY, dragX, progress, step, moveOn]);
+  }, [close, draw, dragY, dragX, progress, step, moveOn, textScrolls]);
 
   // A trackpad: a sideways swipe over the card moves to the next or previous card as a finger's does: the card follows
   // the fingers and, once it has gone far enough, slides away as the other slides in; one that stops short springs back
   // once the wheel pauses. One card a swipe, its momentum included; a mouse wheel's sideways notch moves on at once
-  // (switch.ts SidewaysWheel). Up and down still scroll the card's content.
+  // (switch.ts SidewaysWheel). A swipe down with the card's text scrolled right up pulls the card down as a finger's drag
+  // does, and far enough puts it away; one that stops short springs back once the wheel pauses (switch.ts PullWheel; a
+  // mouse wheel never pulls). Up and down otherwise scroll the card's content, over what's pinned above and below it too.
+  const [puller] = useState(() => new PullWheel());
   useEffect(() => {
     const el = pane.current;
     if (!el) return;
     let rest = 0;
+    let back = 0;
     const onWheel = (e: WheelEvent) => {
-      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+      // A gesture's first event can be one that hasn't moved: kept from the browser, so the rest of the gesture can be
+      // too (in Chrome, one whose first event goes uncancelled can't be cancelled after) and a pull can follow.
+      if (e.deltaX === 0 && e.deltaY === 0) {
+        if (!e.ctrlKey) e.preventDefault();
+        return;
+      }
+      const across = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+      const raw = e as WheelEvent & { wheelDeltaX?: number; wheelDeltaY?: number };
+      const action = wheelAction({ deltaMode: e.deltaMode, deltaY: across ? e.deltaX : e.deltaY, ctrlKey: e.ctrlKey, wheelDeltaY: across ? raw.wheelDeltaX : raw.wheelDeltaY });
+      const sc = scroll.current;
+      if (action === "scroll" && sc && !closing.current && !leavingRef.current) {
+        const out = puller.wheel(e.deltaX, e.deltaY, e.timeStamp, sc.scrollTop <= 0, dragY.get());
+        if (out) {
+          e.preventDefault();
+          clearTimeout(back);
+          if ("close" in out) return close();
+          dragY.stop();
+          dragY.set(out.pull);
+          back = window.setTimeout(() => !closing.current && animate(dragY, 0, SPRING_BACK), 180);
+          return;
+        }
+      }
+      if (!across) {
+        const sc = scroll.current;
+        if (sc && !e.ctrlKey && !sc.contains(e.target as Node)) {
+          e.preventDefault();
+          sc.scrollBy({ top: e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * sc.clientHeight : e.deltaY });
+        }
+        return;
+      }
       e.preventDefault(); // nothing else moves sideways (nor does the browser go back a page)
-      const action = wheelAction({ deltaMode: e.deltaMode, deltaY: e.deltaX, ctrlKey: e.ctrlKey, wheelDeltaY: (e as WheelEvent & { wheelDeltaX?: number }).wheelDeltaX });
       if (action === "ignore") return;
       // Every sideways event counts towards the swipe it's part of, even one this card lets be (on its way out, its
       // momentum running on), so the next card can tell the swipe's rest from a new one.
@@ -372,7 +488,8 @@ export function CardDetail({ card, slug, tile, onClosed, short = false, step, en
       const out = sideways.wheel(e.deltaX, action === "notch", e.timeStamp, dragX.get(), (dir) => !busy && !!(dir > 0 ? step?.next : step?.prev));
       if (!out || busy) return;
       clearTimeout(rest);
-      if ("go" in out) return moveOn(out.go);
+      // A trackpad's swipe carries on at the pace it was moving the card; a notch moves on as the arrow keys do.
+      if ("go" in out) return moveOn(out.go, action === "notch" ? undefined : dragX.getVelocity());
       dragX.stop();
       dragX.set(out.drag);
       rest = window.setTimeout(() => !closing.current && animate(dragX, 0, SPRING_BACK), 180);
@@ -380,9 +497,10 @@ export function CardDetail({ card, slug, tile, onClosed, short = false, step, en
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => {
       clearTimeout(rest);
+      clearTimeout(back);
       el.removeEventListener("wheel", onWheel);
     };
-  }, [dragX, moveOn, step]);
+  }, [dragX, dragY, moveOn, step, puller, close]);
 
   useEffect(() => {
     // Escape while a video is full screen only leaves full screen (the browser's own), not the card too. The arrow keys
@@ -418,7 +536,7 @@ export function CardDetail({ card, slug, tile, onClosed, short = false, step, en
         style={{ opacity: 0, backgroundColor: `rgba(0,0,0,${settings.dim})`, backdropFilter: `blur(${settings.blurBehind}px)`, WebkitBackdropFilter: `blur(${settings.blurBehind}px)` }}
         onClick={close}
       />
-      <div className="card-stage pointer-events-none absolute inset-0 flex justify-center">
+      <div className="card-stage pointer-events-none absolute inset-0 flex justify-center" style={{ "--open-margin-phone": `${margins.phone}px`, "--open-margin-wide": `${margins.wide}px` } as CSSProperties}>
         <div ref={setPane} style={{ ...glass.style, transformOrigin: "0 0" }} className="glass-shadow pointer-events-auto relative w-full max-w-[600px] overflow-hidden">
           {glass.filter}
           {/* The glass is a layer under the content rather than the card itself: with an iframe (the video) inside an
@@ -430,7 +548,7 @@ export function CardDetail({ card, slug, tile, onClosed, short = false, step, en
           <div
             ref={content}
             style={{ opacity: 0, transformOrigin: "0 0", "--card-min-h": `${minHeight(card, !!media)}px` } as CSSProperties}
-            className="card-stage-content relative flex flex-col overflow-y-auto overscroll-contain">
+            className="card-stage-content relative flex flex-col overflow-hidden">
             {/* For keyboard and screen-reader users; the design has no visible close control (click outside or Escape). */}
             <button
               onClick={close}
@@ -441,47 +559,62 @@ export function CardDetail({ card, slug, tile, onClosed, short = false, step, en
 
             {entry ? (
               <>
-              {media &&
-                ("video" in media ? (
-                  // Played right here, with no label (nothing may sit over YouTube's player, and the video says what it is).
-                  <CardVideo ref={video} id={media.id} start={media.start} url={entry.url} thumb={media.video} title={entry.headline} />
-                ) : (
-                  <div className="relative shrink-0">
-                    <PosterStage src={media.poster} title={media.title} className="h-[300px] w-full" inset="inset-6" />
-                    {/* On the Content kind the label sits on the picture, as on the card. */}
-                    <p className={`pointer-events-none absolute top-8 left-8 ${LABEL}`}>{TYPE_LABEL[entry.type]}</p>
-                  </div>
-                ))}
+              {/* The label, pinned (a poster carries its own, on the picture; a video has none). */}
+              {!media && (
+                <div className={HEAD}>
+                  <p className={LABEL}>{TYPE_LABEL[entry.type]}</p>
+                </div>
+              )}
 
-              <div className={`flex flex-col gap-5 px-8 ${media && !("video" in media) ? "pt-6" : media ? "pt-3" : "pt-8"}`}>
-                {!media && <p className={LABEL}>{TYPE_LABEL[entry.type]}</p>}
-                {entry.type === "comment" ? (
-                  <Quote text={entry.snippet} />
-                ) : lyric ? (
-                  <LyricQuote text={lyric.excerptOrTimestamp} />
-                ) : (
-                  <h2 className={HEADLINE}>{entry.headline}</h2>
+              {/* Between the top and the source line: a poster or video, pinned over the text, which scrolls; or, on a
+                  short window, the two scrolling as one. */}
+              <div ref={textScrolls ? between : betweenScrolls} className={textScrolls ? "flex min-h-0 flex-1 flex-col" : SCROLL}>
+                {media && (
+                  <div ref={mediaBox} className="shrink-0">
+                    {"video" in media ? (
+                      // Played right here, with no label (nothing may sit over YouTube's player, and the video says what it is).
+                      <CardVideo ref={video} id={media.id} start={media.start} url={entry.url} thumb={media.video} title={entry.headline} />
+                    ) : (
+                      <div className="relative">
+                        <PosterStage src={media.poster} title={media.title} className="h-[300px] w-full" inset="inset-6" />
+                        {/* On the Content kind the label sits on the picture, as on the card. */}
+                        <p className={`pointer-events-none absolute top-8 left-8 ${LABEL}`}>{TYPE_LABEL[entry.type]}</p>
+                      </div>
+                    )}
+                  </div>
                 )}
-                {entry.comment?.replies?.length ? <Replies replies={entry.comment.replies} /> : null}
-                {body.map((text, i) => (
-                  <p key={i} className={BODY}>
-                    <CjkMedium text={text} />
-                  </p>
-                ))}
-                {entry.film?.plotDetails &&
-                  (revealed ? (
-                    <p className={BODY}>
-                      <CjkMedium text={entry.film.plotDetails} />
-                    </p>
-                  ) : (
-                    <button onClick={() => setRevealed(true)} className="self-start text-[16px] text-white/55 underline decoration-white/25 underline-offset-4 transition-colors hover:text-white/75">
-                      Spoiler
-                    </button>
-                  ))}
+
+                <div ref={textScrolls ? scroll : undefined} className={textScrolls ? SCROLL : undefined}>
+                  <div className={`flex flex-col gap-5 px-8 pb-6 ${media && !("video" in media) ? "pt-6" : media ? "pt-3" : "pt-2"}`}>
+                    {entry.type === "comment" ? (
+                      <Quote text={entry.snippet} />
+                    ) : lyric ? (
+                      <LyricQuote text={lyric.excerptOrTimestamp} />
+                    ) : (
+                      <h2 className={HEADLINE}>{entry.headline}</h2>
+                    )}
+                    {entry.comment?.replies?.length ? <Replies replies={entry.comment.replies} /> : null}
+                    {body.map((text, i) => (
+                      <p key={i} className={BODY}>
+                        <CjkMedium text={text} />
+                      </p>
+                    ))}
+                    {entry.film?.plotDetails &&
+                      (revealed ? (
+                        <p className={BODY}>
+                          <CjkMedium text={entry.film.plotDetails} />
+                        </p>
+                      ) : (
+                        <button onClick={() => setRevealed(true)} className="self-start text-[16px] text-white/55 underline decoration-white/25 underline-offset-4 transition-colors hover:text-white/75">
+                          Spoiler
+                        </button>
+                      ))}
+                  </div>
+                </div>
               </div>
 
-              {/* Its source line, and Share at its right end (share/CardShareButton.tsx). */}
-              <div className="mt-auto flex items-center gap-3 px-8 pt-8 pb-8">
+              {/* Its source line, and Share at its right end (share/CardShareButton.tsx), pinned. */}
+              <div className={FOOT}>
                 <div className="min-w-0 flex-1">
                   <Attribution card={entry} expanded />
                 </div>
@@ -489,9 +622,12 @@ export function CardDetail({ card, slug, tile, onClosed, short = false, step, en
               </div>
               </>
             ) : card.type === "visitor" ? (
-              <VisitorDetail card={card} />
+              <VisitorDetail card={card} scroll={scroll} />
             ) : card.type === "end" ? (
-              <VisitorForm song={card.song} />
+              // The end card scrolls as one: a pinned Send row would sit under a phone's keyboard.
+              <div ref={scroll} className={SCROLL}>
+                <VisitorForm song={card.song} />
+              </div>
             ) : null}
           </div>
 
@@ -510,17 +646,22 @@ export function CardDetail({ card, slug, tile, onClosed, short = false, step, en
 
 /**
  * A visitor's comment, opened: the label, the comment quoted as a comment card's is (any web address in it a link, opening
- * in a new tab), and its source line (Soundscape · name · day).
+ * in a new tab), and its source line (Soundscape · name · day); the label and source line pinned, the comment scrolling
+ * (`scroll`) between them.
  */
-function VisitorDetail({ card }: { card: VisitorCard }) {
+function VisitorDetail({ card, scroll }: { card: VisitorCard; scroll: RefObject<HTMLDivElement | null> }) {
   const { comment } = card;
   return (
     <>
-      <div className="flex flex-col gap-5 px-8 pt-8">
+      <div className={HEAD}>
         <p className={LABEL}>{ROW_LABEL.visitor}</p>
-        <Quote text={comment.text} links />
       </div>
-      <div className="mt-auto flex items-center gap-3 px-8 pt-8 pb-8">
+      <div ref={scroll} className={SCROLL}>
+        <div className="px-8 pt-2 pb-6">
+          <Quote text={comment.text} links />
+        </div>
+      </div>
+      <div className={FOOT}>
         <div className="min-w-0 flex-1">
           <VisitorAttribution comment={comment} expanded />
         </div>
