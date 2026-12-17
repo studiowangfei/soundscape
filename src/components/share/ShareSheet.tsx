@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { createPortal } from "react-dom";
 import type { ShareImages } from "@/content/share-images";
 import { matches, PHONE_LAYOUT_QUERY } from "../env";
+import { giveFocusBack, openedFromKeyboard } from "../focus-return";
 import { GlassEdge, useGlassSettingsOrSaved } from "../glass/Glass";
 import { fallbackFilter, fillColor, glassLook } from "../glass/settings";
 import { shareText, shareUrl, type ShareSubject } from "./share";
@@ -82,10 +83,12 @@ function Sheet({ subject, anchor, images, onClose }: Props & { subject: ShareSub
     return () => window.removeEventListener("resize", measure);
   }, [anchor, phone]);
 
-  // Focus goes to the first target, and back to the button once it's closed.
+  // Focus goes to the first target, and back to the button once it's closed (with a ring only if it was opened from the
+  // keyboard: focus-return.ts).
   useEffect(() => {
+    const fromKeyboard = openedFromKeyboard();
     pane.current?.querySelector<HTMLElement>("[data-target]")?.focus({ preventScroll: true });
-    return () => anchor.focus({ preventScroll: true });
+    return () => giveFocusBack(anchor, fromKeyboard);
   }, [anchor]);
 
   // Escape closes it; Tab goes round its own targets. A press anywhere else closes it, and goes no further (as the

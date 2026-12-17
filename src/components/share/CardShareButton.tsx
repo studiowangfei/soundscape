@@ -24,7 +24,7 @@ export function CardShareButton({ card }: { card: RowCard }) {
         e.stopPropagation();
         open({ song, card: { id: card.id, words } }, e.currentTarget);
       }}
-      className="relative -my-2.5 -mr-3 size-11 shrink-0 cursor-pointer rounded-full text-[#777] transition-colors outline-none hover:text-white/80 focus-visible:text-white/80"
+      className="relative -my-2.5 -mr-3 size-11 shrink-0 cursor-pointer rounded-full text-[#777] transition-colors outline-none hover:text-white/80 keyfocus:text-white/80"
     >
       <GlyphSvg glyph="share" size={40} frame={44} />
     </button>
