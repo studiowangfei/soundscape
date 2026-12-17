@@ -23,6 +23,14 @@ export const GLASS_STORE = "soundscape.glass";
 export const glassBoot = () =>
   `try{var b=navigator.userAgentData&&navigator.userAgentData.brands;if(b&&!matchMedia("(pointer: coarse)").matches&&b.some(function(x){return /Chrom|Edge|Opera|Brave/.test(x.brand)}))document.documentElement.classList.add("svg-glass")}catch(e){}`;
 
+/**
+ * Whether the page runs the SVG glass (glassBoot marked it). Only then is a pane's refraction map of any use: elsewhere
+ * (Safari, phones) drawing one was wasted work, done each time a card opened at a size not drawn before, just as it
+ * started to grow (12–24 ms on a phone-speed CPU, 2026-12-16).
+ */
+export const svgGlassOn = (root: { classList: { contains(name: string): boolean } } | null = typeof document === "undefined" ? null : document.documentElement): boolean =>
+  !!root?.classList.contains("svg-glass");
+
 export const GLASS_PARAMS: Param[] = [
   // Clear glass, the app's (the tiles, the open card and the player alike). Measured against the app's screenshots: what's
   // behind comes through nearly as it is, its droplets and specks still there, only its range pressed in a little:

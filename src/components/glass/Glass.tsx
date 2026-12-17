@@ -5,7 +5,7 @@ import type { TuneSection } from "../backdrops/Backdrop";
 import type { Params } from "../backdrops/params";
 import { cubicBezier } from "../landing/sweep";
 import { displacementMap, lensProfile, type EdgeShape } from "./map";
-import { fallbackFilter, fillColor, GLASS_PARAMS, GLASS_STORE, glassDefaults, glassLook, glassToSave, readGlass, shadeCurve, type GlassKind, type GlassLook } from "./settings";
+import { fallbackFilter, fillColor, GLASS_PARAMS, GLASS_STORE, glassDefaults, glassLook, glassToSave, readGlass, shadeCurve, svgGlassOn, type GlassKind, type GlassLook } from "./settings";
 
 /**
  * Liquid Glass panes. A pane is any element with the `glass` class and the style from useGlass(): its backdrop runs
@@ -142,7 +142,8 @@ export function useGlass(kind: GlassKind, { sync = false, look: given, quantize 
   }, [sync]);
 
   const mapWidth = size ? (quantize > 0 ? Math.max(quantize, Math.round(size.w / quantize) * quantize) : size.w) : 0;
-  const map = size && !look.canvas ? mapUrl(mapWidth, size.h, look.radius, look.bezel, look.shape) : null;
+  // Only the SVG glass refracts (desktop Chromium); elsewhere the map would go unused.
+  const map = size && !look.canvas && svgGlassOn() ? mapUrl(mapWidth, size.h, look.radius, look.bezel, look.shape) : null;
 
   // Every displacement pass (three with dispersion: red, green and blue bend by slightly different amounts) takes the
   // bend times its own share, data-k.
