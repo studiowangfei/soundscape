@@ -1,3 +1,5 @@
+import { fog, type FogClock } from "./fog-clock";
+
 /**
  * A loop that only runs when it has work, for the Fog's clocks (push-in, thickening, fading, drips). Each call of
  * `step` says what's next: "frame" (something is moving: call again next frame), a number of ms (nothing to draw until
@@ -12,6 +14,8 @@ type Env = {
   caf: (h: number) => void;
   setTimeout: (fn: () => void, ms: number) => number;
   clearTimeout: (h: number) => void;
+  /** The fog's clock (fog-clock.ts): steps see its time, and nothing runs while it's paused. */
+  fog?: Pick<FogClock, "at" | "paused" | "onResume">;
 };
 
 const browser = (): Env => ({
@@ -20,17 +24,33 @@ const browser = (): Env => ({
   caf: (h) => cancelAnimationFrame(h),
   setTimeout: (fn, ms) => window.setTimeout(fn, ms),
   clearTimeout: (h) => window.clearTimeout(h),
+  fog,
 });
 
-/** Starts `step` on the next frame. `wake()`: run it again on the next frame (sooner than a timer it's sleeping on); `stop()`: end it for good. */
+/**
+ * Starts `step` on the next frame. `wake()`: run it again on the next frame (sooner than a timer it's sleeping on);
+ * `stop()`: end it for good. `step` is given the fog's time; while the fog is paused (a card open) it isn't run and asks
+ * for no frames, and once the fog resumes it runs again on the next frame, in time that left the pause out.
+ */
 export function ticker(step: (now: number) => Next, env: Env = browser()) {
   let frame = 0;
   let timer = 0;
   let ended = false;
+  let waiting: (() => void) | null = null; // waiting for the fog to resume
+  // Paused: sleep until it resumes (once, however often it's woken meanwhile).
+  const held = () => {
+    if (!env.fog?.paused()) return false;
+    waiting ??= env.fog.onResume(() => {
+      waiting?.();
+      waiting = null;
+      wake();
+    });
+    return true;
+  };
   const run = (now: number) => {
     frame = 0;
-    if (ended) return;
-    const next = step(now);
+    if (ended || held()) return;
+    const next = step(env.fog ? env.fog.at(now) : now);
     if (ended || next === "stop") return;
     if (next === "frame") frame = env.raf(run);
     else timer = env.setTimeout(() => {
@@ -42,6 +62,7 @@ export function ticker(step: (now: number) => Next, env: Env = browser()) {
     if (ended || frame) return;
     if (timer) env.clearTimeout(timer);
     timer = 0;
+    if (held()) return;
     frame = env.raf(run);
   };
   wake();
@@ -51,7 +72,9 @@ export function ticker(step: (now: number) => Next, env: Env = browser()) {
       ended = true;
       if (frame) env.caf(frame);
       if (timer) env.clearTimeout(timer);
+      waiting?.();
       frame = timer = 0;
+      waiting = null;
     },
   };
 }

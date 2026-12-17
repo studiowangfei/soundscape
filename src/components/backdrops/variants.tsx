@@ -23,6 +23,7 @@ import { createRefraction } from "./refraction-client";
 import { glassAlpha, keepDrop } from "./glass-edge";
 import { paintTint, tintCanvas, tintColours, tintGeometry, TINT_STEP } from "./side-tint";
 import { frameDraw, ticker } from "./ticker";
+import { fog, fogNow } from "./fog-clock";
 import { FOG_FONTS, type Params } from "./params";
 import { onPane, touchesZone, WORDMARK, WORDMARK_FAMILY, WORDMARK_PHONE, wordmarkSpot } from "../landing/wordmark-place";
 
@@ -192,7 +193,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
   const splashBusy = useCallback(() => {
     const sp = splashing.current;
     if (!sp) return false;
-    const t = (performance.now() - sp.t0) / 1000;
+    const t = (fogNow() - sp.t0) / 1000;
     return sp.reduced ? t < REDUCED_CLEAR_S : !waterGone(t, sp.tune);
   }, []);
   const dropNearRef = useRef<(x: number, y: number, reach: number) => boolean>(() => false);
@@ -214,7 +215,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
   const tinted = useRef<HTMLCanvasElement | null>(null); // the side tint, under it all (side-tint.ts)
 
   /**
-   * The push-in the droplets see at `now` (performance.now() ms; refraction.ts): the scene's, with Tune → Fog → Droplets
+   * The push-in the droplets see at `now` (the fog's time, fog-clock.ts, ms; refraction.ts): the scene's, with Tune → Fog → Droplets
    * follow the zoom; else none, as the pane's droplets were rendered.
    */
   const pushAt = useCallback(
@@ -306,7 +307,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
 
   /**
    * Fog canvas = the mist (pushed in with the scene), minus the writing, plus its water beads, minus the user's wipes;
-   * the droplets' canvas over it (beadsRef) = its droplets, cut the same way. `at`: the moment (performance.now() ms)
+   * the droplets' canvas over it (beadsRef) = its droplets, cut the same way. `at`: the moment (the fog's time, ms)
    * whose push-in to draw the mist at: now, or where the scene will be once a slow change has eased in (composeSlow).
    */
   const drawFog = useCallback((at?: number) => {
@@ -316,7 +317,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
     // The mist shows the scene behind the glass, so it's drawn pushed in just as the scene is; all that's on the glass
     // (droplets, writing, trails, wipes) is drawn as it is.
     // The mist is drawn pushed in exactly as far as the scene is right now (the scene moves on its own: see the push-in).
-    zoom.current.z = zoomAt(((at ?? performance.now()) - shownAt.current) / 1000, pushIn.current.zoom, pushIn.current.secs);
+    zoom.current.z = zoomAt(((at ?? fogNow()) - shownAt.current) / 1000, pushIn.current.zoom, pushIn.current.secs);
     const { z, ox, oy } = zoom.current;
     const behind = (g: CanvasRenderingContext2D, img: CanvasImageSource, alpha = 1) => {
       g.setTransform(z, 0, 0, z, ox * (1 - z), oy * (1 - z));
@@ -361,7 +362,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
     // Where runs swept the glass (and along the trail being cleared right now) the droplets are gone for good:
     // the fog there is droplet-free mist, a thin film where the glass is still clear, full where the mist has formed
     // again. Then the drops where runs stopped.
-    const now = performance.now();
+    const now = fogNow();
     const running = drips.current.map((d) => ({ d, s: dripProgress(d, now) }));
     let cut: HTMLCanvasElement | null = null; // the glass swept so far and the trails being cleared, for the droplets too
     if (swept.current && clearness.current && (running.length || sweptAny.current)) {
@@ -472,7 +473,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
         // As washed as the glass is after a splash (uniform once its front has passed; partway through it, as far as the
         // front has got), so the cover doesn't jump to fogged as it leaves. The wipes stay the window's.
         const sp = splashing.current;
-        const washed = sp ? washK.current * (sp.doneAt ? 1 : Math.min(1, (performance.now() - sp.t0) / 1000 / (sp.reduced ? REDUCED_CLEAR_S : sp.tune.secs))) : 0;
+        const washed = sp ? washK.current * (sp.doneAt ? 1 : Math.min(1, (fogNow() - sp.t0) / 1000 / (sp.reduced ? REDUCED_CLEAR_S : sp.tune.secs))) : 0;
         g.globalAlpha = 1 - washed;
         g.drawImage(mist, 0, 0, out.width, out.height);
         g.globalAlpha = 1;
@@ -488,7 +489,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       drip: () => {
         if (splashBusy()) return false;
         regrow.current = true;
-        const started = startRunRef.current(performance.now(), true);
+        const started = startRunRef.current(fogNow(), true);
         wakeDrips.current();
         return started;
       },
@@ -557,7 +558,9 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
     // Until the next slow drawing has been made and is showing: SLOW_MS (or frameDraw's wait after a slow drawing), the
     // drawing, and a frame or two.
     const ms = Math.max(SLOW_MS, 2 * cost) + cost + 2 * 16.7;
-    drawFog(t0 + cost + ms);
+    // That moment in the fog's time, as drawFog takes it (the page's clock ran on through every card opened, the
+    // fog's didn't: drawn on the page's, the mist was pushed in that much further than the scene, 2026-12-16).
+    drawFog(fog.at(t0 + cost + ms));
     const t1 = performance.now();
     easeCost.current = t1 - t0;
     drawnAt.current = t1;
@@ -627,7 +630,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
   }, []);
 
   /** Paints the droplets condensed since the pane was built (grown), each as far as it has grown, seeing this cover. */
-  const paintGrown = useCallback((now = performance.now()) => {
+  const paintGrown = useCallback((now = fogNow()) => {
     const size = fogRef.current?.width ?? 0;
     const paint = painter.current;
     const { dropFade: fade, beads } = geom.current;
@@ -665,7 +668,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       const end = dripAt(d, s);
       const hide = mixHide(hides.current, thickSrc.current ? thick.current : 0);
       const { cover, pad, beads } = geom.current;
-      if (beads) paintBead(restDrops.current.mark(), painter.current, beads, d, end, d.e, hide, glassAlpha(fadeAt(fade, cover + 2 * pad, end.x, end.y)), pushAt(performance.now()));
+      if (beads) paintBead(restDrops.current.mark(), painter.current, beads, d, end, d.e, hide, glassAlpha(fadeAt(fade, cover + 2 * pad, end.x, end.y)), pushAt(fogNow()));
       rested.current.push({ d, at: end });
     }
     drips.current = drips.current.filter((x) => x !== d);
@@ -814,7 +817,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       const next = await wordmarkWriting({ size: cover + 2 * pad, pane: onScreen.current });
       writing.current = next;
       wroteMark.current = at;
-      if (!writtenAt.current) writtenAt.current = performance.now();
+      if (!writtenAt.current) writtenAt.current = fogNow();
       return;
     }
     wroteMark.current = "";
@@ -826,7 +829,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
     const next = await fingerWriting({ size: cover + 2 * pad, cover, pad, q, view, title: song.title, artist: song.artist, face, textSize, finger, angle: textAngle, x: textX, y: textY, drips: textDrips, dripWidth, spacing });
     writing.current = next;
     // Freshly written text starts clear; the fog then creeps back over it (if Text fogs over is set).
-    if (restartClock || !writtenAt.current) writtenAt.current = performance.now();
+    if (restartClock || !writtenAt.current) writtenAt.current = fogNow();
     wakeText.current();
   }, [song.title, song.artist, text, font, textSize, finger, textAngle, textX, textY, textDrips, dripWidth, spacing, wordmark]);
 
@@ -988,7 +991,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       const origin = { ox: ((originX - beads.paneX) * size) / span, oy: ((originY - beads.paneY) * size) / span };
       const keptAt = new Set(kept.map((d) => d.i));
       const lensKept = lensDrops(params, size).filter((d) => keptAt.has(d.i) && d.rx * beads.box.k >= LENS_MOVE_PX);
-      const lensPush = { ...origin, z: zoomAt((performance.now() - shownAt.current) / 1000, pushIn.current.zoom, pushIn.current.secs) };
+      const lensPush = { ...origin, z: zoomAt((fogNow() - shownAt.current) / 1000, pushIn.current.zoom, pushIn.current.secs) };
       // Off (Tune → Fog → Droplets follow the zoom), they're rendered with the rest, standing still, as they always were.
       const apart = liveNow;
       // Render off the main thread; what's on screen stays, drops still running, until the new panes arrive (a newer
@@ -1326,7 +1329,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
     const tapDrop = (e: PointerEvent) => {
       if (!p.tapDrip) return false;
       const at = locate(e);
-      if (!at?.inside || !startRunRef.current(performance.now(), true, { x: at.x, y: at.y, reach: reachOf(at, e) })) return false;
+      if (!at?.inside || !startRunRef.current(fogNow(), true, { x: at.x, y: at.y, reach: reachOf(at, e) })) return false;
       regrow.current = true; // the glass keeps a few big droplets in sight, as after the 💧
       wakeDrips.current();
       compose();
@@ -1358,7 +1361,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       last = { x: at.x, y: at.y };
       // Wiping wins over running drops: one the stroke touches is wiped away, mid-run (its trail so far stays).
       for (const d of drips.current) {
-        const s = dripProgress(d, performance.now());
+        const s = dripProgress(d, fogNow());
         const o = dripAt(d, s);
         if (segmentDistance(o.x, o.y, from.x, from.y, at.x, at.y) < at.r + o.r) endDrip(d, s, false);
       }
@@ -1513,7 +1516,9 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
   // thickening count from now, or from when the stage says (`clockFrom`: built under a moving cover, from its landing,
   // so the cover lands exactly where this pane has it).
   useEffect(() => {
-    shownAt.current = clockFrom?.() ?? performance.now();
+    // In the fog's time (fog-clock.ts): the stage's moment (on the page's clock) is as long ago as it says.
+    const from = clockFrom?.();
+    shownAt.current = from === undefined ? fogNow() : fogNow() - (performance.now() - from);
     // Once, as the pane first shows.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1551,9 +1556,25 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const run = reduced ? null : pushInAnimation(p.zoom, p.zoomSecs);
     pushIn.current = run ? { zoom: p.zoom, secs: p.zoomSecs } : { zoom: 0, secs: 0 };
-    scene.style.transform = "";
-    const anim = run ? scene.animate(run.keyframes, run.options) : null;
-    if (anim) anim.startTime = shownAt.current; // the same clock the mist reads (both count from the page's start)
+    let anim: Animation | null = null;
+    const start = () => {
+      scene.style.transform = "";
+      if (!run) return;
+      anim = scene.animate(run.keyframes, run.options);
+      anim.startTime = fog.toReal(shownAt.current); // the same clock the mist reads (both count from the page's start)
+    };
+    // While the fog is paused (a card open) the push-in holds still: the animation is stopped and the scene kept at the
+    // scale it had (zoomAt at the fog's paused moment, what the animation showed), then started afresh from there once
+    // the fog goes on. Stopped rather than pause()d, so no browser can carry it on off the main thread meanwhile.
+    const hold = () => {
+      anim?.cancel();
+      anim = null;
+      if (run) scene.style.transform = `scale(${zoomAt((fog.now() - shownAt.current) / 1000, p.zoom, p.zoomSecs)})`;
+    };
+    if (fog.paused()) hold();
+    else start();
+    const offPause = fog.onPause(hold);
+    const offResume = fog.onResume(start);
     let drawn = NaN; // the push-in last asked for
     const clock = ticker((now) => {
       const z = zoomAt((now - shownAt.current) / 1000, pushIn.current.zoom, pushIn.current.secs);
@@ -1565,6 +1586,8 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
     });
     return () => {
       clock.stop();
+      offPause();
+      offResume();
       anim?.cancel();
     };
   }, [composeSlow, p.zoom, p.zoomSecs]);
@@ -1591,7 +1614,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
   /** The runnable droplet nearest fog px (x, y), if it's under it (its own extent, or `reach` px round it, whichever is more). */
   const dropNear = useCallback((x: number, y: number, reach: number) => {
     const size = fogRef.current?.width ?? 0;
-    const now = performance.now();
+    const now = fogNow();
     let best: (typeof allDrops.current)[number] | null = null;
     let bestD = Infinity;
     for (const d of [...allDrops.current.filter((d) => d.canRun && !gone.current.has(d.i)), ...grown.current.filter((d) => now >= d.born + GROW_MS)]) {
@@ -1743,7 +1766,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
   useEffect(() => {
     const auto = !!p.autoDrips && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const gap = () => p.dripEvery * 1000 * (1 + Math.random());
-    let next = auto ? performance.now() + (p.dripFirst ?? 2) * 1000 : Infinity;
+    let next = auto ? fogNow() + (p.dripFirst ?? 2) * 1000 : Infinity;
     let nextGrow = 0;
     // Every frame while a drop runs or a droplet grows; between runs it sleeps until the next one is due.
     const clock = ticker((now) => {
@@ -1901,7 +1924,8 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       const c = fogRef.current;
       const host = root.current;
       const scene = baseRef.current;
-      if (!tune.on || !built.current || !c || !host || !scene || splashBusy()) return false;
+      // Not while the fog is paused (a card open over it: a shake then would only splash once the card had closed).
+      if (!tune.on || !built.current || !c || !host || !scene || splashBusy() || fog.paused()) return false;
       const was = splashing.current;
       was?.clock?.stop();
       was?.water?.dispose();
@@ -1909,7 +1933,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
       if (wash.current?.width !== size) wash.current = blank(size);
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const ph = frontShape((Math.random() * 2 ** 32) >>> 0);
-      const sp: NonNullable<typeof splashing.current> = { t0: performance.now(), ph, tune, reduced, water: null, waterEnd: 0, doneAt: 0, base: was ? washK.current : 0, clock: null };
+      const sp: NonNullable<typeof splashing.current> = { t0: fogNow(), ph, tune, reduced, water: null, waterEnd: 0, doneAt: 0, base: was ? washK.current : 0, clock: null };
       splashing.current = sp;
       if (!reduced)
         sp.water = createWaterSim(host, scene, {
@@ -1944,7 +1968,7 @@ export function Fog({ art, p, song, layout = "beside", hold = false, seed, onRea
               // It stays, its last frame (the washed glass) on show, until the fog has been drawn washed, at a frame to
               // come: gone at once, the fog under it showed unwashed for a frame or two (the user, 2026-12-08: "there's
               // a flash after the water down").
-              sp.waterEnd = performance.now();
+              sp.waterEnd = fogNow();
             } else sp.water.draw();
           } else if (t >= tune.secs) washedAll(sp, now);
           else {
