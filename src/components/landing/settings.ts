@@ -22,8 +22,9 @@ export type LandingSettings = { fog: Params; wheel: Params; bar: Params };
  * mist blur, bloom, droplets, refraction and brightness, runs every 30 s, the tint fading less, and the first run kept at
  * 10 s as the song pages' went to 5: was blur 8, bloom 0.8, refraction 3, every 60 s, brightness 0.7, tint far 0.35;
  * on 2026-12-10, the user's, the song pages' mist (0.1, now their default too), more opaque (0.3) and sharper (blur 6,
- * was 12)). */
-const LANDING_FOG: Params = { opacity: 0.3, blur: 6, brush: 70, drops: 0.4, dropSize: 0.8, refraction: 4, thicken: 90, thickMax: 0.7, dripFirst: 10, dripEvery: 30, dripFade: 90, edgeSoft: 0, tint: 0.35, tintFar: 0.5, zoom: 20, zoomSecs: 15 };
+ * was 12); on 2026-12-18, the user's, no mist (density 0, was the song pages' 0.1), fewer droplets (0.2, was 0.4), and the
+ * song pages' mist opacity (0.2, was 0.3), blur (4, was 6) and thickest fog (0.8, was 0.7)). */
+const LANDING_FOG: Params = { density: 0, drops: 0.2, brush: 70, dropSize: 0.8, refraction: 4, thicken: 90, dripFirst: 10, dripEvery: 30, dripFade: 90, edgeSoft: 0, tint: 0.35, tintFar: 0.5, zoom: 20, zoomSecs: 15 };
 
 /** No finger-written title on this page (the titles are on the wheel); its own Fog defaults. */
 export const LANDING_FOG_SPECS: Param[] = PARAMS.fog
