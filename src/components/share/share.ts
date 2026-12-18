@@ -96,3 +96,13 @@ export function missingCardTarget(pathname: string, slugs: readonly string[]): s
 export function missingCardScript(slugs: readonly string[]): string {
   return `(function(){var m=location.pathname.match(${CARD_ADDRESS});if(m&&${JSON.stringify(slugs)}.indexOf(m[1])>=0){document.documentElement.style.visibility="hidden";location.replace("/songs/"+m[1]+"/")}})()`;
 }
+
+/** The most an open card's Share circle can be across (px): what the card's foot, round its source line, holds. */
+export const CARD_SHARE_DISC = 40;
+
+/**
+ * An open card's Share, drawn as the song page's corner Share is (the user, 2026-12-17: "circled and glass-looking",
+ * following Tune → Icons and Search bar glass): a circle as big as the corner's (`corner`, px; null before it's
+ * measured), up to CARD_SHARE_DISC. null with Liquid Glass icons off (`glass` false): then a ring, as the corner's.
+ */
+export const cardShareDisc = (corner: number | null, glass: boolean): number | null => (glass ? Math.min(corner ?? CARD_SHARE_DISC, CARD_SHARE_DISC) : null);
