@@ -4,7 +4,7 @@
  * closing with it for keyboard use and rings the opener (the user, 2026-12-16: "when using keyboard ESC to exit a clicked
  * state … there are these outline strokes around the click targets. remove those strokes"). Opened from the keyboard
  * (Tab to it, then Enter or Space), the ring stays, showing where you are. Quiet lasts until the focus moves on, or a key
- * that moves or presses is used there (globals.css: `[data-quiet-focus]` and the `keyfocus:` variant).
+ * that moves or presses is used there (globals.css `[data-quiet-focus]`).
  */
 
 /** Marks an element given focus back quietly. */

@@ -14,7 +14,7 @@ import { CardGrid } from "./cards/CardGrid";
 import { rowCards } from "./cards/row";
 import { useMobileCard } from "./cards/useMobileCard";
 import { GlassProvider, useGlassTune } from "./glass/Glass";
-import { DRAWING, Hit, ICON_HOVER, TOP_RIGHT } from "./icon";
+import { Hit, ICON_HOVER, TOP_RIGHT } from "./icon";
 import { LANDING_FOCUS_KEY, landingScene, searchBarLook, sessionSet, useLandingSettings, wheelSettings } from "./landing/settings";
 import { landingOrder, visitOrder } from "./landing/sort";
 import { useWheelLayout } from "./landing/useWheelLayout";
@@ -28,9 +28,8 @@ import { useDevBadgeAt } from "./useDevBadgeAt";
 import { useSongClose, useSongSwipeBack, useSongTurn } from "./useSongTurn";
 import { useTurnTune } from "./useTurnTune";
 import { useTypeface } from "./useTypeface";
-import { BarPane, GlyphSvg, useIconGrey, useIconsTune } from "./GlassIcon";
+import { CornerIcon, useIconGrey, useIconsTune } from "./GlassIcon";
 import { greyIconsOf } from "./icon-grey";
-import { glyphSize, type Glyph } from "./icon-style";
 import { cornerEntrance, cornerExitKeyframes, cornerKeyframes } from "./song-top";
 import { useSongTop } from "./useSongTop";
 import { savedTitleMove, useTitleFlightTune } from "./useTitleFlightTune";
@@ -248,7 +247,7 @@ export function SongView({ entry, visitors = [], songs, titles, icons = {}, shar
   // open card's source line: share/CardShareButton.tsx, through ShareContext).
   const [sharing, setSharing] = useState<{ subject: ShareSubject; anchor: HTMLElement } | null>(null);
   const shareSong = { slug: entry.slug, title: entry.title, artist: entry.artist };
-  const shareApi: ShareApi = { song: shareSong, open: (subject, anchor) => setSharing({ subject, anchor }) };
+  const shareApi: ShareApi = { song: shareSong, open: (subject, anchor) => setSharing({ subject, anchor }), corner: { disc, color: look.iconColor } };
   // The landing search bar arrow's colour and opacity (Tune → Search bar), so the top's buttons and it read as one set of
   // icons; hidden until the landing wheel has been measured (their size comes from it).
   const iconStyle = { width: box ?? 0, height: box ?? 0, "--icon": look.iconColor, "--icon-a": look.arrowOpacity, "--icon-grey": `${iconGrey.grey} ${iconGrey.grey} ${iconGrey.grey}` } as React.CSSProperties;
@@ -435,26 +434,6 @@ function entranceLeft(el: Element | null | undefined): { startIn: number; endIn:
   const local = Number(t.localTime);
   const end = Number(t.endTime);
   return local < end ? { startIn: (t.delay ?? 0) - local, endIn: end - local } : null;
-}
-
-/**
- * A top button's drawing, centred in its box (`box` px): with Tune → Icons' Liquid Glass a circle of the search bar's
- * glass `disc` px across with the glyph on it (lit, swelling under a press: globals.css .glass-disc, so it must be the
- * button's own child); else the glyph in a ring as the outline icons' (13/16 of the box), in the icon colour.
- */
-function CornerIcon({ glyph, disc, box }: { glyph: Glyph; disc: number | null; box: number }) {
-  if (disc)
-    return (
-      <BarPane height={disc} disc className="absolute top-1/2 left-1/2" style={{ width: disc, height: disc, translate: "-50% -50%", opacity: "var(--icon-in, 1)" }}>
-        <GlyphSvg glyph={glyph} size={glyphSize(disc)} frame={disc} />
-      </BarPane>
-    );
-  return (
-    <span aria-hidden className="absolute inset-0 grid place-items-center" style={{ opacity: "var(--icon-in, 1)" }}>
-      <span className="absolute inset-[9.375%] rounded-full border-[1.5px] border-current" />
-      <GlyphSvg glyph={glyph} size={glyphSize(box * DRAWING)} frame={box * DRAWING} />
-    </span>
-  );
 }
 
 /**

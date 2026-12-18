@@ -5,6 +5,7 @@ import type { TuneSection } from "./backdrops/Backdrop";
 import { GlassEdge, useGlass, useGlassSettingsOrSaved } from "./glass/Glass";
 import { fallbackFilter, fillColor, glassLook } from "./glass/settings";
 import type { Params } from "./backdrops/params";
+import { DRAWING } from "./icon";
 import { onCapsule } from "./landing/settings";
 import { ICON_GREY_PARAMS, ICON_GREY_STORE, iconGreyToSave, readIconGrey } from "./icon-grey";
 import { BAR_GLASS_PARAMS, BAR_GLASS_STORE, BAR_PARAMS, barGlassLook, barGlassSettings, barGlyphSize, GLASS_ICONS_PARAM, GLYPH_STROKE, GLYPHS, glassIconsToSave, glyphSize, glyphViewBox, iconBarToSave, ICON_BAR_STORE, ICON_STORE, PLAY_ROUNDING, readGlassIcons, readIconBar, type Glyph } from "./icon-style";
@@ -277,6 +278,27 @@ export function BarPane({ height, className = "", style, quantize, disc = false,
       {filter}
       {children}
       <GlassEdge look={look} />
+    </span>
+  );
+}
+
+/**
+ * A top button's drawing, centred in its box (`box` px): with Tune → Icons' Liquid Glass a circle of the search bar's
+ * glass `disc` px across with the glyph on it (lit, swelling under a press: globals.css .glass-disc, so it must be the
+ * button's own child); else the glyph in a ring as the outline icons' (13/16 of the box), in the icon colour. The song
+ * page's corners (SongView), and an open card's Share (share/CardShareButton.tsx), which is drawn as the corner's.
+ */
+export function CornerIcon({ glyph, disc, box }: { glyph: Glyph; disc: number | null; box: number }) {
+  if (disc)
+    return (
+      <BarPane height={disc} disc className="absolute top-1/2 left-1/2" style={{ width: disc, height: disc, translate: "-50% -50%", opacity: "var(--icon-in, 1)" }}>
+        <GlyphSvg glyph={glyph} size={glyphSize(disc)} frame={disc} />
+      </BarPane>
+    );
+  return (
+    <span aria-hidden className="absolute inset-0 grid place-items-center" style={{ opacity: "var(--icon-in, 1)" }}>
+      <span className="absolute inset-[9.375%] rounded-full border-[1.5px] border-current" />
+      <GlyphSvg glyph={glyph} size={glyphSize(box * DRAWING)} frame={box * DRAWING} />
     </span>
   );
 }

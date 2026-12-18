@@ -35,9 +35,9 @@ export const TITLE_FLIGHT_PARAMS: Param[] = (
     // inside out: each row's time, how long after the row nearer the centre each goes, and, coming back, the furthest
     // row's time (each further one taking longer, the furthest couple settling slowly).
     { key: "turnRise", label: "Song turn: rise (× title height)", min: 0.2, max: 3, step: 0.1, value: 1 },
-    { key: "sweepTime", label: "Wheel sweep: each row's time", min: 100, max: 1500, step: 20, value: 400, unit: "ms" },
+    { key: "sweepTime", label: "Wheel sweep: each row's time", min: 100, max: 1500, step: 20, value: 300, unit: "ms" }, // the user's (2026-12-18; was 400)
     { key: "sweepPeel", label: "Wheel sweep: next row out after", min: 0, max: 200, step: 5, value: 40, unit: "ms" },
-    { key: "sweepBack", label: "Wheel sweep back: furthest row's time", min: 100, max: 5000, step: 50, value: 3000, unit: "ms" }, // up to 5 s (the user's, 2026-12-03; was 3 s)
+    { key: "sweepBack", label: "Wheel sweep back: furthest row's time", min: 100, max: 5000, step: 50, value: 2500, unit: "ms" }, // the user's (2026-12-18; was 3000); up to 5 s (the user's, 2026-12-03; was 3 s)
     // A new order (the sort menu's): the rows sweep in the same way, but only from this far out, fading in as they come
     // (the user's, 2026-12-03: from beyond the window's edges was too far); 0, fading in where they are.
     { key: "sortReach", label: "Sort: rows come in from", min: 0, max: 400, step: 4, value: 48, unit: "px" },
