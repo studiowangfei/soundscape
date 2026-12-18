@@ -22,9 +22,7 @@
 }
 
 /* Focus given back quietly (components/focus-return.ts): an open card's tile, or the share sheet's button, once what it
-   opened with a click or tap is closed (Escape included) shows no focus ring; opened from the keyboard, it keeps one.
-   keyfocus: focus-visible for an element's own focus look, except when given back quietly. */
-@custom-variant keyfocus (&:focus-visible:not([data-quiet-focus]));
+   opened with a click or tap is closed (Escape included) shows no focus ring; opened from the keyboard, it keeps one. */
 [data-quiet-focus]:focus-visible { outline: none; }
 
 :root {
